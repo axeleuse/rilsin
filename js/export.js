@@ -47,12 +47,11 @@ const svg = parts.join('\n');
 return { svg: opts.bn ? inGrigio(svg) : svg, bx, by, w, h, contentW: b.w };
 },
 exportSVG() {
-const tv = this.buildTavola({ bn: RS.scene.printOptions().bn });
-const blob = new Blob([tv.sized], { type: 'image/svg+xml' });
-this.download(blob, (docTitle() || 'scena') + '.svg');
+this.fogliTavola({ bn: RS.scene.printOptions().bn }).forEach((tv, i) => setTimeout(() =>
+this.download(new Blob([tv.sized], { type: 'image/svg+xml' }), (docTitle() || 'scena') + (i ? ' - dettaglio' : '') + '.svg'), i * 700));
 },
-exportPNG() {
-const tv = this.buildTavola({ bn: RS.scene.printOptions().bn });
+exportPNG() { this.fogliTavola({ bn: RS.scene.printOptions().bn }).forEach((tv, i) => setTimeout(() => this._pngFoglio(tv, i ? ' - dettaglio' : ''), i * 900)); },
+_pngFoglio(tv, coda) {
 const dpi = 250, W = Math.round(tv.PW / 25.4 * dpi), H = Math.round(tv.PH / 25.4 * dpi);
 const sized = tv.svg.replace('<svg ', `<svg width="${W}" height="${H}" `);
 const img = new Image();
@@ -62,7 +61,7 @@ img.onload = () => {
 const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
 const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,W,H);
 ctx.drawImage(img, 0, 0);
-cv.toBlob(bl => { this.download(bl, (docTitle() || 'scena') + '.png'); URL.revokeObjectURL(url); }, 'image/png');
+cv.toBlob(bl => { this.download(bl, (docTitle() || 'scena') + coda + '.png'); URL.revokeObjectURL(url); }, 'image/png');
 };
 img.onerror = () => { alert('Errore nella generazione PNG.'); URL.revokeObjectURL(url); };
 img.src = url;
@@ -96,10 +95,11 @@ a4Plan() {
 const T = this.pianoTavola();
 return { denom: T.denom, landscape: T.landscape, note: T.note };
 },
-pianoTavola(meno) {
-const s = RS.scene, b = (s.boundsDisegno ? s.boundsDisegno() : s.contentBounds()) || { x: 0, y: 0, w: s.world.w, h: s.world.h };
-const cw = b.w + 4, ch = b.h + 4;
-const po = s.printOptions ? s.printOptions() : {};
+pianoTavola(meno, dett) {
+const s = RS.scene, b = dett || (s.boundsDisegno ? s.boundsDisegno() : s.contentBounds()) || { x: 0, y: 0, w: s.world.w, h: s.world.h };
+const cw = b.w + (dett ? 0 : 4), ch = b.h + (dett ? 0 : 4);
+const po = Object.assign({}, s.printOptions ? s.printOptions() : {}, dett ? { orient: dett.orient || 'auto', scalaFissa: false, centroFoglio: null, dettaglio: null } : {});
+const scelta = dett ? 0 : s.scaleDenom || 100;
 const o = po.orient || 'auto', force = (o === 'portrait' || o === 'landscape') ? o : null;
 const geo = land => {
 const PW = land ? 271 : 184, PH = (land ? 184 : 271) - (meno || 0), testa = 9;
@@ -108,7 +108,7 @@ let Ly = disposizione(land, s, po, s.meta || {}, PW, PH, testa);
 if ((po.disposizione || 'auto') === 'auto') {
 const alt = disposizione(land, s, Object.assign({}, po, { disposizione: Ly.pos === 'destra' ? 'basso' : 'destra' }), s.meta || {}, PW, PH, testa);
 const NICE = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 5000, 10000];
-const den = L => { const d = dmin(L), sel = s.scaleDenom || 100; return sel >= d ? sel : (NICE.find(n => n >= d) || 1e9); };
+const den = L => { const d = dmin(L), sel = scelta; return sel >= d ? sel : (NICE.find(n => n >= d) || 1e9); };
 if (den(alt) < den(Ly)) Ly = alt;
 }
 const { ax, ay, Aw, Ah } = Ly;
@@ -118,7 +118,7 @@ const L = geo(true), P = geo(false), cand = force ? [force === 'landscape' ? L :
 let g, denom, tagliata = false;
 if (s.fuoriScala) { g = cand.reduce((a, c) => c.Dmin < a.Dmin ? c : a); denom = g.Dmin; }
 else {
-const sel = s.scaleDenom || 100;
+const sel = scelta;
 g = cand.find(c => sel >= c.Dmin);
 if (g) denom = sel;
 else if (po.scalaFissa) {
@@ -135,13 +135,23 @@ const note = s.fuoriScala ? 'A4 ' + (g.landscape ? 'orizzontale' : 'verticale') 
 (tagliata ? ' — alla scala scelta il disegno è più grande del foglio: le parti fuori dalla cornice tratteggiata non si stampano' : '') + (force ? ' — orientamento forzato' : '') + '.';
 const cf = po.centroFoglio, sp = cf && isFinite(+cf.x) && isFinite(+cf.y) ? cf : null;
 const nota = sp && !s.fuoriScala ? note.replace(/\.$/, '') + ' — area di stampa spostata a mano' + (tagliata ? '.' : ': le parti fuori dalla cornice tratteggiata non si stampano.') : note;
-return Object.assign(g, { denom, note: nota, adattata: denom !== s.scaleDenom, tagliata, spostata: !!sp,
+const T = Object.assign(g, { denom, note: nota, adattata: denom !== s.scaleDenom, tagliata, spostata: !!sp,
 centro: sp ? { x: +sp.x, y: +sp.y } : { x: b.x + b.w / 2, y: b.y + b.h / 2 } });
+T.dett = dett || s.fuoriScala ? null : pianoDettaglio(T, b, po);
+if (T.dett) {
+if (T.dett.centro) T.centro = T.dett.centro;
+T.note = T.note.replace(/\.$/, '') + (T.dett.box ? ' — dettaglio in scala 1:' + T.dett.denom + ' sullo stesso foglio' + (T.dett.secondo ? ' e sul secondo' : '')
+: ' — dettaglio sul secondo foglio' + (T.dett.nonCiSta ? ' (su questo non ci sta abbastanza ingrandito)' : '')) + '.';
+}
+return T;
 },
 buildTavola(opz) {
 opz = opz || {};
-const s = RS.scene, T = this.pianoTavola(opz.meno || 0), D = T.denom, k = 1000 / D;
-const po = s.printOptions ? s.printOptions() : {}, meta = s.meta || {};
+const s = RS.scene, po = Object.assign({}, s.printOptions ? s.printOptions() : {}), meta = s.meta || {};
+const soloDett = opz.dettaglio && po.dettaglio ? po.dettaglio : null;
+const T = soloDett ? this.pianoTavola(opz.meno || 0, { x: +soloDett.x, y: +soloDett.y, w: +soloDett.w, h: +soloDett.h, orient: opz.orient }) : this.pianoTavola(opz.meno || 0);
+if (soloDett) po.tabMisure = '';
+const D = T.denom, k = 1000 / D;
 const f = v => +(+v).toFixed(2);
 const old = s.scaleDenom; if (!s.fuoriScala) s.scaleDenom = D;
 let r;
@@ -162,6 +172,25 @@ if (cur) righe.push(cur); return righe;
 out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${PW} ${PH}" font-family="${FONT_DISEGNO}">`);
 out.push(`<rect width="${PW}" height="${PH}" fill="#ffffff"/>`);
 out.push(r.svg.replace('<svg ', `<svg x="${f(dx)}" y="${f(dy)}" width="${f(dw)}" height="${f(dh)}" `));
+if (T.dett) {
+const G = T.dett.segno, Q = T.dett.box, R = T.dett.R, gx = T.ax + G.x, gy = T.ay + G.y, rosso = '#c00000';
+out.push(`<rect x="${f(gx)}" y="${f(gy)}" width="${f(G.w)}" height="${f(G.h)}" fill="none" stroke="${rosso}" stroke-width="0.45"/>`);
+if (!Q) t(gx, gy - 1.2, 2.5, 'Dettaglio: foglio 2', ` font-weight="bold" fill="${rosso}"`);
+else {
+const qx = T.ax + Q.x, qy = T.ay + Q.y, L = T.dett.lato;
+const fili = L === 'sotto' ? [[gx, gy + G.h, qx, qy], [gx + G.w, gy + G.h, qx + Q.w, qy]] : L === 'sopra' ? [[gx, gy, qx, qy + Q.h], [gx + G.w, gy, qx + Q.w, qy + Q.h]]
+: L === 'destra' ? [[gx + G.w, gy, qx, qy], [gx + G.w, gy + G.h, qx, qy + Q.h]] : [[gx, gy, qx + Q.w, qy], [gx, gy + G.h, qx + Q.w, qy + Q.h]];
+fili.forEach(v => out.push(`<line x1="${f(v[0])}" y1="${f(v[1])}" x2="${f(v[2])}" y2="${f(v[3])}" stroke="${rosso}" stroke-width="0.2" stroke-dasharray="1.2 1"/>`));
+s.scaleDenom = T.dett.denom; let rd;
+try { rd = this.buildSvg({ margin: 0, bn: !!opz.bn, senzaFiligrana: true, senzaCornice: true, senzaNord: true, riquadro: { x: +R.x, y: +R.y, w: +R.w, h: +R.h } }); }
+finally { s.scaleDenom = old; ridisegnaSeScala(s); }
+out.push(rd.svg.replace('<svg ', `<svg x="${f(qx)}" y="${f(qy)}" width="${f(Q.w)}" height="${f(Q.h)}" `));
+out.push(`<rect x="${f(qx)}" y="${f(qy)}" width="${f(Q.w)}" height="${f(Q.h)}" fill="none" stroke="${rosso}" stroke-width="0.45"/>`);
+const et = 'DETTAGLIO · scala 1:' + T.dett.denom, le = Math.min(Q.w, et.length * 1.62 + 3);
+out.push(`<rect x="${f(qx)}" y="${f(qy)}" width="${f(le)}" height="4.8" fill="${rosso}"/>`);
+t(qx + 1.5, qy + 3.4, 2.6, et, ' font-weight="bold" fill="#ffffff"');
+}
+}
 if (s.elements.some(e => e.type === 'image' && e.fonte === 'Google Maps' && (!RS.layers || RS.layers.visible(e))))
 t(T.ax + 2, T.ay + T.Ah - 2, 2.2, 'Sfondo: immagini © Google (Google Maps)');
 const bozza = inBozza(po);
@@ -172,7 +201,7 @@ out.push(`<text x="${f(cx)}" y="${f(cy)}" font-size="${f(fs)}" font-weight="bold
 out.push(`<rect x="0.25" y="0.25" width="${PW - 0.5}" height="${PH - 0.5}" fill="none" stroke="${C}" stroke-width="0.5"/>`);
 ln(0, testa, PW, testa, 0.35);
 const titolo = po.titolo || (s.fuoriScala ? 'SCHIZZO PLANIMETRICO DEL CAMPO DEL SINISTRO' : 'PLANIMETRIA DEL CAMPO DEL SINISTRO');
-t(3, 6, 3.6, titolo, ' font-weight="bold" letter-spacing="0.15"');
+t(3, 6, 3.6, titolo + (soloDett ? ' — DETTAGLIO' : ''), ' font-weight="bold" letter-spacing="0.15"');
 t(PW - 3, 6, 2.7, 'Allegato al verbale di rilievi' + (meta.numero && po.numero !== false ? ' n. ' + meta.numero + ' di prot.' : ''), ' text-anchor="end"');
 const Ly = T.Ly, P = Ly.pann;
 const disegnaRiquadro = (quale, x, y, w, h) => {
@@ -296,16 +325,22 @@ if (dove === 'colonna') tmNelDisegno('bs');
 if (/^[ab][sd]$/.test(dove)) tmNelDisegno(dove);
 out.push('</svg>');
 const svg = opz.bn ? inGrigio(out.join('\n')) : out.join('\n');
-return { svg, sized: svg.replace('<svg ', `<svg width="${PW}mm" height="${PH}mm" `), landscape: T.landscape, denom: D, note: T.note, PW, PH };
+return { svg, sized: svg.replace('<svg ', `<svg width="${PW}mm" height="${PH}mm" `), landscape: T.landscape, denom: D, note: T.note, PW, PH, secondo: !!(T.dett && T.dett.secondo) };
+},
+fogliTavola(opz) {
+const a = this.buildTavola(opz);
+return a.secondo ? [a, this.buildTavola(Object.assign({}, opz, { dettaglio: true, orient: a.landscape ? 'landscape' : 'portrait' }))] : [a];
 },
 previewSvg() {
-const s = RS.scene, tv = this.buildTavola({ bn: s.printOptions().bn });
-return { svg: tv.svg, landscape: tv.landscape, note: tv.note };
+const s = RS.scene, F = this.fogliTavola({ bn: s.printOptions().bn }), tv = F[0];
+return { svg: tv.svg, landscape: tv.landscape, note: tv.note, svg2: F[1] ? F[1].svg : '', denom2: F[1] ? F[1].denom : 0 };
 },
 planimetriaPdf() {
 return new Promise((ok, ko) => {
 try {
-const s = RS.scene, tv = this.buildTavola({ bn: s.printOptions().bn }), dpi = 200;
+const s = RS.scene, fogli = this.fogliTavola({ bn: s.printOptions().bn }), dpi = 200, D = RS.pdf.documento(), MM = 72 / 25.4;
+const foglio = i => {
+const tv = fogli[i];
 const W = Math.round(tv.PW / 25.4 * dpi), H = Math.round(tv.PH / 25.4 * dpi);
 const url = URL.createObjectURL(new Blob([tv.svg.replace('<svg ', `<svg width="${W}" height="${H}" `)], { type: 'image/svg+xml' }));
 const img = new Image();
@@ -316,15 +351,17 @@ const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.d
 const b = atob(cv.toDataURL('image/jpeg', 0.92).split(',')[1]), dati = new Uint8Array(b.length);
 for (let i = 0; i < b.length; i++) dati[i] = b.charCodeAt(i);
 URL.revokeObjectURL(url);
-const D = RS.pdf.documento(), MM = 72 / 25.4;
+if (i) D.pagina();
 if (tv.landscape) { D.P.w = 841.89; D.P.h = 595.28; }
 const pw = tv.landscape ? 297 : 210, ph = tv.landscape ? 210 : 297;
 D.immagine({ dati, w: W, h: H }, (pw - tv.PW) / 2 * MM, (ph - tv.PH) / 2 * MM, tv.PW * MM, tv.PH * MM);
-ok(D.fine({ titolo: 'Planimetria del campo del sinistro' }));
+if (fogli[i + 1]) foglio(i + 1); else ok(D.fine({ titolo: 'Planimetria del campo del sinistro' }));
 } catch (e) { URL.revokeObjectURL(url); ko(e); }
 };
 img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('immagine del foglio non disegnabile')); };
 img.src = url;
+};
+foglio(0);
 } catch (e) { ko(e); }
 });
 },
@@ -338,7 +375,7 @@ this.download(new Blob([u], { type: 'application/pdf' }), nome);
 }).catch(e => { if (RS.ui && RS.ui.toast) RS.ui.toast('PDF non riuscito: ' + (e && e.message || e), 5000); });
 return;
 }
-const tv = this.buildTavola({ bn: s.printOptions().bn }), landscape = tv.landscape, sized = tv.sized;
+const fogli = this.fogliTavola({ bn: s.printOptions().bn }), landscape = fogli[0].landscape;
 const win = window.open('', '_blank');
 if (!win) { alert('Consenti i popup per stampare.'); return; }
 const orient = landscape ? 'landscape' : 'portrait';
@@ -348,9 +385,10 @@ win.document.write(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
           @page{size:A4 ${orient};margin:8mm}
           html,body{margin:0;padding:0}
           .sheet{display:flex;justify-content:center;align-items:flex-start;padding:4mm}
+          .sheet+.sheet{break-before:page;page-break-before:always}
           svg{max-width:100%;max-height:273mm;height:auto}
         </style></head><body>
-        <div class="sheet">${sized}</div>
+        ${fogli.map(x => `<div class="sheet">${x.sized}</div>`).join('\n        ')}
         <script>window.onload=function(){setTimeout(function(){try{opener.RilsinAndroid.stampa()}catch(e){window.print()}},250);};<\/script>
         </body></html>`);
 win.document.close();
@@ -417,6 +455,43 @@ if (chiaro(n.getAttribute('stroke'))) n.setAttribute('stroke', '#000');
 if (strade.length) strade[0].parentNode.insertBefore(contorni, strade[0]);
 }
 exportUtil.stradeTecniche = stradeTecniche;
+function pianoDettaglio(T, b, po) {
+const R = po.dettaglio;
+if (!R || ![R.x, R.y, R.w, R.h].every(v => isFinite(+v)) || !(R.w > 0.5 && R.h > 0.5)) return null;
+const k = 1000 / T.denom, AW = T.Aw, AH = T.Ah, M = 3, STACCO = 8, fermo = T.spostata || T.tagliata;
+const segno = c => ({ x: AW / 2 + (R.x - c.x) * k, y: AH / 2 + (R.y - c.y) * k, w: R.w * k, h: R.h * k });
+const fuori = nonCiSta => ({ R, box: null, secondo: true, nonCiSta, segno: segno(T.centro) });
+if (R.foglio === 'secondo') return fuori(false);
+const cw = (b.w + 3) * k, ch = (b.h + 3) * k;
+const x0 = AW / 2 + (b.x - 1.5 - T.centro.x) * k, y0 = AH / 2 + (b.y - 1.5 - T.centro.y) * k;
+const tab = /^[ab][sd]$/.test(po.tabMisure || '') ? po.tabMisure : po.tabMisure === 'colonna' && !T.Ly.legenda ? 'bs' : '';
+const largTab = tab ? Math.min(84, AW * 0.45) + 4 : 0;
+const vTab = tab ? (tab[0] === 'b' ? 'sotto' : 'sopra') : '', oTab = tab ? (tab[1] === 'd' ? 'destra' : 'sinistra') : '';
+const libero = fermo ? { sotto: AH - y0 - ch, sopra: y0, destra: AW - x0 - cw, sinistra: x0 }
+: { sotto: AH - ch, sopra: AH - ch, destra: AW - cw, sinistra: AW - cw };
+const SCALE = [20, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000];
+let best = null;
+['sotto', 'destra', 'sopra', 'sinistra'].forEach(lato => {
+if (tab && lato !== vTab && (!fermo || lato === oTab)) return;
+const vert = lato === 'sotto' || lato === 'sopra', banda = libero[lato] - STACCO - M;
+const W = vert ? AW - 2 * M - (lato === vTab ? largTab : 0) : banda, H = vert ? banda : AH - 2 * M;
+const d = SCALE.find(v => v >= (+R.scala || 0) && R.w * 1000 / v <= W && R.h * 1000 / v <= H);
+if (d && (!best || d < best.d)) best = { lato, vert, d, banda };
+});
+if (!best || best.d > T.denom * 0.8) return fuori(true);
+const bw = R.w * 1000 / best.d, bh = R.h * 1000 / best.d, centro = { x: T.centro.x, y: T.centro.y };
+if (!fermo) {
+const avanzo = (best.banda - (best.vert ? bh : bw)) / 2;
+if (best.vert) { const y = best.lato === 'sotto' ? M + avanzo : AH - M - ch - avanzo; centro.y = b.y - 1.5 - (y - AH / 2) / k; }
+else { const x = best.lato === 'destra' ? M + avanzo : AW - M - cw - avanzo; centro.x = b.x - 1.5 - (x - AW / 2) / k; }
+}
+const G = segno(centro), tra = (v, a, z) => Math.max(a, Math.min(z, v));
+const accanto = best.vert && best.lato === vTab;
+const x = best.lato === 'destra' ? AW - M - bw : best.lato === 'sinistra' ? M
+: tra(G.x + G.w / 2 - bw / 2, M + (accanto && oTab === 'sinistra' ? largTab : 0), AW - M - bw - (accanto && oTab === 'destra' ? largTab : 0));
+const y = best.lato === 'sotto' ? AH - M - bh : best.lato === 'sopra' ? M : tra(G.y + G.h / 2 - bh / 2, M, AH - M - bh);
+return { R, denom: best.d, lato: best.lato, box: { x, y, w: bw, h: bh }, segno: G, secondo: R.foglio === 'entrambi', centro: fermo ? null : centro };
+}
 function ridisegnaSeScala(s) {
 if (s.elements.some(e => e.type === 'graphscale')) s.render(true);
 }
@@ -990,12 +1065,12 @@ const vuole = k => P[k].ok && (k === 'radd' ? !!(scelte && scelte.radd === true)
 const sezioni = [], indice = [];
 let stileFoto = '';
 if (vuole('plan')) {
-const tv = this.buildTavola({ bn: s.printOptions().bn, meno: 9, senzaFiligrana: true });
-const plan = { denom: tv.denom, landscape: tv.landscape }, svg = tv.sized;
+const fogli = this.fogliTavola({ bn: s.printOptions().bn, meno: 9, senzaFiligrana: true }), tv = fogli[0];
+const plan = { denom: tv.denom, landscape: tv.landscape };
 indice.push({ k: 'plan', t: P.plan.nome, d: (s.fuoriScala ? 'schizzo non in scala' : 'in scala 1:' + plan.denom) + ', A4 ' + (plan.landscape ? 'orizzontale' : 'verticale') });
-sezioni.push({ k: 'plan', html: `<section class="s-sec s-plan" style="page:${plan.landscape ? 'planO' : 'planV'}">
-          <div class="alleg">ALLEGATO ${indice.length} — PLANIMETRIA${s.fuoriScala ? ' (NON IN SCALA)' : ''}</div>
-          <div class="plan-foglio">${svg}</div></section>` });
+fogli.forEach((x, i) => sezioni.push({ k: 'plan', html: `<section class="s-sec s-plan" style="page:${plan.landscape ? 'planO' : 'planV'}">
+          <div class="alleg">ALLEGATO ${indice.length} — PLANIMETRIA${s.fuoriScala ? ' (NON IN SCALA)' : ''}${i ? ' — DETTAGLIO' : ''}</div>
+          <div class="plan-foglio">${x.sized}</div></section>` }));
 }
 if (vuole('atto')) {
 indice.push({ k: 'atto', t: P.atto.nome, d: P.atto.det + (attoData().vehRows ? ' e veicoli coinvolti' : '') });

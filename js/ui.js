@@ -627,7 +627,8 @@ const tm = t.meta || {};
 S.meta = {}; if (tm.comando) S.meta.comando = tm.comando; if (tm.comando2) S.meta.comando2 = tm.comando2; if (tm.stazione) S.meta.stazione = tm.stazione;
 S.applyMetaDefaults();
 if (t.scaleDenom) S.scaleDenom = t.scaleDenom;
-S.printOpts = Object.assign({}, t.printOpts || {}); delete S.printOpts.centroFoglio;
+S.printOpts = Object.assign({}, t.printOpts || {}); ['centroFoglio', 'dettaglio'].forEach(k => delete S.printOpts[k]);
+if (S.printOpts.senzaBozza) { delete S.printOpts.senzaBozza; delete S.printOpts.stato; }
 S.emit('view');
 },
 openDialog() {
@@ -2272,7 +2273,11 @@ return `<label class="pchk${empty?' pchk-empty':''}" title="${empty?'Compila il 
 };
 const orv = po.orient || 'auto';
 const oopt = (v, l) => `<option value="${v}"${orv===v?' selected':''}>${l}</option>`;
-el('printBody').innerHTML =
+const aperto = RS.verifica && !RS.verifica.chiuso(), dt = !S.fuoriScala && po.dettaglio;
+el('printBody').innerHTML = (aperto && (!po.senzaBozza || po.stato !== false) ? `<div class="po-bozza">
+          <b>⚠ Il rilievo non è chiuso: sul foglio esce la scritta «BOZZA»</b>
+          <span>A lavoro finito chiudi il rilievo. Se ti serve solo questa planimetria, puoi stamparla senza scritta.</span>
+          <div><button class="mini forte" id="poChiudiRil">🔒 Chiudi il rilievo</button><button class="mini" id="poSenzaScritta">Stampa senza scritta</button></div></div>` : '') +
 `<h4>Foglio</h4>
          <div class="grid2" style="margin-bottom:14px">
            <div class="gfield"><label>Orientamento</label>
@@ -2297,6 +2302,13 @@ el('printBody').innerHTML =
 ? '(spostata a mano: inquadra la parte del disegno scelta; quello che resta fuori dalla cornice non si stampa)'
 : '(centrata sul disegno; per inquadrare un\'altra parte trascina la cornice tratteggiata sulla tavola)'}</span></label>
              ${po.centroFoglio ? '<button class="mini" id="poFoglioCentro">↺ Area di stampa al centro del disegno</button>' : ''}</div>
+           ${S.fuoriScala ? '' : `<div class="gfield" style="grid-column:1/-1"><label>Riquadro di dettaglio <span class="pchk-hint">(la zona dell'urto ingrandita, quando il disegno intero viene piccolo)</span></label>
+             ${!dt ? '<button class="mini" id="poDettNuovo">🔍 Aggiungi un dettaglio</button>'
+: `<div class="po-dett"><select id="poDettDove" aria-label="Dove va il dettaglio">${[['stesso', 'Sullo stesso foglio'], ['entrambi', 'Sullo stesso foglio e su un secondo'], ['secondo', 'Solo su un secondo foglio']]
+.map(([v, l]) => `<option value="${v}"${(dt.foglio || 'stesso') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+                 <select id="poDettScala" aria-label="Scala del dettaglio sullo stesso foglio">${[[0, 'Scala automatica'], [50, '1:50'], [100, '1:100'], [150, '1:150'], [200, '1:200'], [250, '1:250']]
+.map(([v, l]) => `<option value="${v}"${(+dt.scala || 0) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+                 <button class="mini" id="poDettZona">Cambia zona sulla tavola</button><button class="mini" id="poDettVia">Togli il dettaglio</button></div>`}</div>`}
          </div>
          <div class="po-ordine" id="poOrdine">
            <div class="po-ord-t">Ordine dei riquadri <span class="pchk-hint">(dall'alto in basso; affiancati da sinistra a destra quando non c'è la legenda)</span></div>
@@ -2328,7 +2340,7 @@ el('printBody').innerHTML =
          </div>
          <div class="sk-note">Le voci in grigio «(vuoto)» hanno il campo non compilato in <b>Dati e misure</b>: riempilo per poterle stampare. Il <b>titolo</b> vuoto usa la località dell'intestazione.</div>
          <h4 style="margin-top:16px">Anteprima del foglio</h4>
-         <div class="pv-wrap"><div class="pv-page" id="poPage"></div></div>
+         <div class="pv-wrap"><div class="pv-page" id="poPage"></div><div class="pv-page" id="poPage2" hidden></div></div>
          <div class="pv-note" id="poNote"></div>
          <div class="modal-actions" style="margin-top:16px">
            <button class="mini" data-po-act="print" style="background:var(--accent);border-color:var(--accent);color:#fff">${RS.ios ? '🖨 Stampa o salva il PDF' : '🖨 Stampa ora'}</button>
@@ -2347,6 +2359,16 @@ try { localStorage.setItem('rilsin:stampaLayout', JSON.stringify({ legenda: S.pr
 S._foglio = undefined; S.drawGrid(); S.drawFoglio();
 };
 el('poDisp').addEventListener('change', () => { S.printOpts = S.printOpts || {}; S.printOpts.disposizione = el('poDisp').value; salvaLayout(); this.renderPrintPreview(); });
+const rifai = () => { S._foglio = undefined; S.drawGrid(); S.drawFoglio(); const sc = el('printBody').scrollTop; this.openPrint(); el('printBody').scrollTop = sc; };
+const su = (id, ev, fn) => { if (el(id)) el(id).addEventListener(ev, fn); };
+su('poChiudiRil', 'click', () => RS.verifica.chiudi(null, () => { if (!el('printModal').hidden) rifai(); }));
+su('poSenzaScritta', 'click', () => { S.printOpts = S.printOpts || {}; S.printOpts.senzaBozza = true; S.printOpts.stato = false; S.snapshot(); rifai(); });
+const dett = fn => () => { S.printOpts = S.printOpts || {}; fn(S.printOpts); S.snapshot(); rifai(); };
+su('poDettNuovo', 'click', () => { S.printOpts = S.printOpts || {}; S.printOpts.dettaglio = this.zonaDettaglio(); S.snapshot(); this.mostraDettaglio(); });
+su('poDettZona', 'click', () => this.mostraDettaglio());
+su('poDettVia', 'click', dett(o => { delete o.dettaglio; }));
+su('poDettDove', 'change', dett(o => { o.dettaglio = Object.assign({}, o.dettaglio, { foglio: el('poDettDove').value }); }));
+su('poDettScala', 'change', dett(o => { o.dettaglio = Object.assign({}, o.dettaglio, { scala: +el('poDettScala').value }); }));
 if (el('poFoglioCentro')) el('poFoglioCentro').addEventListener('click', () => {
 S.printOpts = S.printOpts || {}; delete S.printOpts.centroFoglio; S.snapshot();
 S._foglio = undefined; S.drawGrid(); S.drawFoglio(); const sc = el('printBody').scrollTop; this.openPrint(); el('printBody').scrollTop = sc;
@@ -2384,6 +2406,28 @@ this.closePrint(); RS.exportUtil.print();
 });
 },
 closePrint() { el('printModal').hidden = true; },
+zonaDettaglio() {
+const S = RS.scene, c2 = v => Math.round(v * 100) / 100, V = S.elements.filter(e => e.type === 'vehicle' && (!e.fase || e.fase === 'quiete'));
+let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+V.forEach(e => { const b = RS.elements.bounds(e); if (!b) return; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); });
+let w = x1 - x0 + 4, h = y1 - y0 + 4, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+if (!V.length || w > 30 || h > 20) {
+const b = S.boundsDisegno() || { x: 0, y: 0, w: 20, h: 12 }, u = S.elements.find(e => e.type === 'symbol' && /urto/i.test((e.sym || '') + ' ' + (e.nome || ''))) || V[0];
+cx = u ? u.x : b.x + b.w / 2; cy = u ? u.y : b.y + b.h / 2; w = 15; h = 8;
+}
+w = Math.max(w, 8); h = Math.max(h, 5);
+return { x: c2(cx - w / 2), y: c2(cy - h / 2), w: c2(w), h: c2(h), foglio: 'stesso', scala: 0 };
+},
+mostraDettaglio() {
+const S = RS.scene;
+this.closePrint(); if (RS.tools) RS.tools.toSelect(); S.select([]);
+if (!S.mostraFoglio) { S.mostraFoglio = true; document.querySelectorAll('[data-act="foglio"]').forEach(b => b.classList.add('on')); }
+S._foglio = undefined; const R = S.printOpts.dettaglio; S.focusRect(R, Math.max(R.w, R.h) * 0.45 + 2); S.drawGrid(); S.drawFoglio();
+this.avvisoDettaglio();
+},
+avvisoDettaglio() {
+this.toast('Rettangolo rosso: trascina il bordo per spostarlo, gli angoli per cambiare misura', 20000, [{ t: 'Torna alla stampa', fn: () => this.openPrint() }]);
+},
 apriCompleto() {
 const S = RS.scene, P = RS.exportUtil.partiFascicolo();
 S.printOpts = S.printOpts || {};
@@ -2564,15 +2608,21 @@ page.classList.toggle('land', !!p.landscape);
 page.innerHTML = p.svg.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" ');
 const svg = page.querySelector('svg');
 if (svg) { svg.removeAttribute('width'); svg.removeAttribute('height'); }
-if (note) note.textContent = p.note + ' Tocca il foglio per vederlo in grande.';
+const page2 = el('poPage2');
+if (page2) {
+page2.hidden = !p.svg2; page2.classList.toggle('land', !!p.landscape);
+page2.innerHTML = p.svg2 ? p.svg2.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" ') : '';
+}
+if (note) note.textContent = p.note + (p.svg2 ? ' Secondo foglio: dettaglio in scala 1:' + p.denom2 + '.' : '') + ' Tocca il foglio per vederlo in grande.';
 page.title = 'Tocca per vedere il foglio in grande';
-page.onclick = () => {
+const grande = svgF => () => {
 const v = document.createElement('div'); v.className = 'pv-grande'; v.title = 'Tocca per chiudere';
-v.innerHTML = `<div class="pv-grande-f${p.landscape ? ' land' : ''}">${p.svg}</div><button class="pv-grande-x" type="button">✕ Chiudi</button>`;
+v.innerHTML = `<div class="pv-grande-f${p.landscape ? ' land' : ''}">${svgF}</div><button class="pv-grande-x" type="button">✕ Chiudi</button>`;
 const s2 = v.querySelector('svg'); if (s2) { s2.removeAttribute('width'); s2.removeAttribute('height'); }
 v.onclick = ev => { if (ev.target === v || ev.target.closest('.pv-grande-x')) v.remove(); };
 document.body.appendChild(v);
 };
+page.onclick = grande(p.svg); if (page2) { page2.onclick = grande(p.svg2); page2.title = 'Tocca per vedere il foglio in grande'; }
 } catch (e) {
 page.innerHTML = '';
 if (note) note.textContent = 'Anteprima non disponibile: ' + e.message;

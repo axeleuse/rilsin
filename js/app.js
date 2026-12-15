@@ -1,10 +1,15 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 285;
+RS.BUILD = 286;
 RS.DATA_BUILD = '2026-12-16';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 286, data: '2026-12-16', voci: [
+'Riquadro di dettaglio sulla planimetria: quando il disegno intero viene piccolo (una strada lunga stampata a 1:500) la zona dell\'urto si stampa ingrandita sullo stesso foglio, con la sua scala. In Stampa, «Aggiungi un dettaglio»: sulla tavola compare un rettangolo rosso già attorno ai veicoli, si sposta dal bordo e si ridimensiona dagli angoli. Il disegno si scosta per fargli posto. A scelta anche, o soltanto, su un secondo foglio; se sul primo non ci sta abbastanza ingrandito va da solo sul secondo. Vale per stampa, PDF, PNG, SVG e fascicolo completo.',
+'Scritta BOZZA: in cima alle opzioni di stampa un avviso dice perché esce, con due tasti. «Chiudi il rilievo» la toglie da tutti i documenti; «Stampa senza scritta» solo dalla planimetria, compresa la voce «Stato: BOZZA» fra i dati, che prima restava.',
+'Autodiagnosi: 104 prove.'
+] },
 { build: 285, data: '2026-12-16', voci: [
 'Area di stampa che si sposta: si prende la cornice tratteggiata sulla tavola (sul bordo, col mouse o col dito) e la si porta sulla parte del disegno da stampare. Resta dove la metti anche se il disegno cresce; nelle opzioni di stampa «Area di stampa al centro del disegno» la rimette al centro.',
 'Caposaldo aggiunto: piazzandone uno oltre ai due della base (dalla tavolozza, dalla triangolazione, dallo schizzo o col tasto destro) l\'app chiede quali altri punti misuri da lì. I punti più vicini al caposaldo nuovo che alla base sono già spuntati, con le distanze approssimative sul disegno; quelli scelti entrano nelle misure guidate insieme alle distanze dalla base. Si riapre dalle proprietà del caposaldo, «Misure da questo caposaldo…».',

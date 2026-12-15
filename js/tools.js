@@ -306,6 +306,11 @@ const T = RS.exportUtil.pianoTavola();
 this._op = { kind: 'foglio', sx: w.x, sy: w.y, x0: T.centro.x, y0: T.centro.y, moved: false };
 e.preventDefault(); return;
 }
+const dt = e.target.closest && e.target.closest('[data-dettaglio]'), R0 = RS.scene.printOpts && RS.scene.printOpts.dettaglio;
+if (dt && R0 && (this.active.mode === 'select' || this.active.mode === 'freehand')) {
+this._op = { kind: 'foglio', dett: dt.getAttribute('data-dettaglio'), r0: Object.assign({}, R0), sx: w.x, sy: w.y, moved: false };
+e.preventDefault(); return;
+}
 const rp = e.target.closest && e.target.closest('[data-rilpt],[data-rilnum]');
 if (rp && this.active.mode === 'select') {
 const host = rp.closest('.el');
@@ -608,6 +613,16 @@ el.pts[op.i] = mkPt(this.snapPoint(w)); RS.scene.render(); return;
 }
 if (op.kind === 'foglio') {
 const S = RS.scene; S.printOpts = S.printOpts || {};
+if (op.dett) {
+const R = op.r0, dx = w.x - op.sx, dy = w.y - op.sy, c2 = v => Math.round(v * 100) / 100, MIN = 2;
+const N = Object.assign({}, S.printOpts.dettaglio || R);
+if (op.dett === 'sposta') { N.x = c2(R.x + dx); N.y = c2(R.y + dy); }
+else {
+if (op.dett[0] === '1') N.w = c2(Math.max(MIN, R.w + dx)); else { N.w = c2(Math.max(MIN, R.w - dx)); N.x = c2(R.x + R.w - N.w); }
+if (op.dett[1] === '1') N.h = c2(Math.max(MIN, R.h + dy)); else { N.h = c2(Math.max(MIN, R.h - dy)); N.y = c2(R.y + R.h - N.h); }
+}
+S.printOpts.dettaglio = N; op.moved = true; S._foglio = undefined; S.drawGrid(); S.drawFoglio(); return;
+}
 S.printOpts.centroFoglio = { x: Math.round((op.x0 + w.x - op.sx) * 100) / 100, y: Math.round((op.y0 + w.y - op.sy) * 100) / 100 };
 op.moved = true; S._foglio = undefined; S.drawGrid(); S.drawFoglio(); return;
 }
@@ -707,7 +722,8 @@ if (op.moved) RS.scene.snapshot();
 if (op.schizzo && !op.moved && RS.sketch && RS.sketch.auto) RS.sketch.auto.tratto([{ x: op.sx, y: op.sy }]);
 else if (op.schizzo && op.moved && RS.sketch && RS.sketch.auto && RS.sketch.auto.testo) RS.sketch.auto.testo('Spostato: trascina ancora o scegli una penna');
 } else if (op.kind === 'foglio') {
-if (op.moved) { RS.scene.snapshot(); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
+if (op.moved && op.dett) { RS.scene.snapshot(); if (RS.ui && RS.ui.avvisoDettaglio) RS.ui.avvisoDettaglio(); }
+else if (op.moved) { RS.scene.snapshot(); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
 } else if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'resize' || op.kind === 'vertex' || op.kind === 'rilpt' || op.kind === 'lbl' || op.kind === 'braccio' || op.kind === 'arco') {
 if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'arco') this.hideRotBadge();
 RS.scene.gOverlay.querySelectorAll('.guida').forEach(n => n.remove());

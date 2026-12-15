@@ -760,7 +760,7 @@ qualitaTriangolo, basePerPunto, veicoliMisurati, puntiRilevati, ricalcolaPunto, 
 codicePunto, puntoDaCodice, allineaNomiPunti,
 schedaRilievo, descriviCambio,
 chiuso() { return !!(RS.scene.meta && RS.scene.meta.chiusura); },
-chiudi(box) {
+chiudi(box, dopo) {
 const S = RS.scene, c = controllaMisure(), V = voci();
 const errori = c.esiti.filter(x => x.livello === 'errore').length, mancano = V.filter(v => v.s === 'manca').length;
 const fai = () => {
@@ -772,6 +772,7 @@ basi.set(m, statoAttuale()); permessi.delete(m);
 S.emit('change');
 if (RS.ui) RS.ui.toast('Rilievo chiuso: le stampe non portano più la filigrana BOZZA. Ricorda di salvare.');
 if (box) this.render(box);
+if (dopo) dopo();
 };
 if (!errori && !mancano) { fai(); return; }
 RS.ui.scelta({

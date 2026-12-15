@@ -209,6 +209,17 @@ const dito = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)'
 [['stroke', 'rgba(0,0,0,0)'], ['stroke-width', dito ? 28 : 16], ['stroke-dasharray', ''], ['pointer-events', 'stroke'], ['cursor', 'move'], ['data-foglio', '1']].forEach(a => presa.setAttribute(a[0], a[1]));
 const tt = document.createElementNS(SVGNS, 'title'); tt.textContent = 'Trascina per spostare l\'area di stampa'; presa.appendChild(tt);
 g.appendChild(presa);
+const R = this.printOpts && this.printOpts.dettaglio; if (!R) return;
+const nodo = (tag, at, titolo) => { const x = document.createElementNS(SVGNS, tag); for (const k in at) x.setAttribute(k, at[k]);
+if (titolo) { const q = document.createElementNS(SVGNS, 'title'); q.textContent = titolo; x.appendChild(q); } g.appendChild(x); };
+const rett = { x: R.x, y: R.y, width: R.w, height: R.h, fill: 'none', 'vector-effect': 'non-scaling-stroke' };
+nodo('rect', Object.assign({}, rett, { stroke: '#c00000', 'stroke-width': 2 }));
+nodo('rect', Object.assign({}, rett, { stroke: 'rgba(0,0,0,0)', 'stroke-width': dito ? 28 : 16, 'pointer-events': 'stroke', cursor: 'move', 'data-dettaglio': 'sposta' }), 'Dettaglio di stampa: trascina per spostarlo');
+[[0, 0, 'nwse'], [1, 0, 'nesw'], [1, 1, 'nwse'], [0, 1, 'nesw']].forEach(([fx, fy, c]) => {
+const at = { d: `M${R.x + R.w * fx} ${R.y + R.h * fy}h0.0001`, fill: 'none', 'stroke-linecap': 'square', 'vector-effect': 'non-scaling-stroke' };
+nodo('path', Object.assign({}, at, { stroke: '#c00000', 'stroke-width': 11 }));
+nodo('path', Object.assign({}, at, { stroke: 'rgba(0,0,0,0)', 'stroke-width': dito ? 40 : 22, 'pointer-events': 'stroke', cursor: c + '-resize', 'data-dettaglio': fx + '' + fy }), 'Dettaglio di stampa: trascina per ridimensionarlo');
+});
 },
 _buildDefs() {
 this.defs.innerHTML =
@@ -482,7 +493,8 @@ clear() {
 this.elements = []; this.selection = []; this.seq = 1; this.misure = []; this.guides = { v: [], h: [] };
 this.fascicolo = RS.fascicolo ? RS.fascicolo.vuoto() : { photos: [] };
 this.calcoli = null;
-if (this.printOpts) { this.printOpts = Object.assign({}, this.printOpts); delete this.printOpts.centroFoglio; }
+if (this.printOpts) { this.printOpts = Object.assign({}, this.printOpts); delete this.printOpts.centroFoglio; delete this.printOpts.dettaglio;
+if (this.printOpts.senzaBozza) { delete this.printOpts.senzaBozza; delete this.printOpts.stato; } }
 this._hist = []; this._hpos = -1;
 this.render(); this.snapshot(true); this.emit('change'); this.emit('select');
 },

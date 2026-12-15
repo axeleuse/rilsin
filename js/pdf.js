@@ -25,7 +25,7 @@ function documento(opz) {
 opz = opz || {};
 const P = { w: 595.28, h: 841.89, ml: 16 * MM, mr: 16 * MM, mt: 15 * MM, mb: 17 * MM };
 P.lw = P.w - P.ml - P.mr;
-const pagine = []; let pag = null, immagine = null;
+const pagine = [], immagini = []; let pag = null;
 const D = {
 P, y: 0,
 pagina() { pag = []; pagine.push(pag); D.y = P.mt; },
@@ -39,7 +39,7 @@ riquadro(x, y, w, h, fondo, bordo) {
 if (fondo != null) pag.push(n(fondo) + ' g ' + n(x) + ' ' + n(P.h - y - h) + ' ' + n(w) + ' ' + n(h) + ' re f 0 g');
 if (bordo != null) pag.push(n(bordo) + ' G 0.6 w ' + n(x) + ' ' + n(P.h - y - h) + ' ' + n(w) + ' ' + n(h) + ' re S 0 G');
 },
-immagine(img, x, y, w, h) { if (!img) return; immagine = img; pag.push('q ' + n(w) + ' 0 0 ' + n(h) + ' ' + n(x) + ' ' + n(P.h - y - h) + ' cm /Im1 Do Q'); },
+immagine(img, x, y, w, h) { if (!img) return; let i = immagini.indexOf(img); if (i < 0) i = immagini.push(img) - 1; pag.push('q ' + n(w) + ' 0 0 ' + n(h) + ' ' + n(x) + ' ' + n(P.h - y - h) + ' cm /Im' + (i + 1) + ' Do Q'); },
 righe(parti, sz, larg) {
 const parole = []; let cur = null;
 parti.forEach(p => String(p.t == null ? '' : p.t).split(/(\s+)/).forEach(pz => {
@@ -100,17 +100,17 @@ fine(info) {
 const ogg = [], parti = [];
 const testo = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
 const nuovo = () => { ogg.push(null); return ogg.length; };
-const cat = nuovo(), radice = nuovo(), f1 = nuovo(), f2 = nuovo(), im = immagine ? nuovo() : 0;
+const cat = nuovo(), radice = nuovo(), f1 = nuovo(), f2 = nuovo(), ims = immagini.map(() => nuovo());
 const idPag = pagine.map(() => [nuovo(), nuovo()]);
 const inf = nuovo();
 ogg[cat - 1] = [testo('<< /Type /Catalog /Pages ' + radice + ' 0 R >>')];
 ogg[radice - 1] = [testo('<< /Type /Pages /Count ' + pagine.length + ' /Kids [' + idPag.map(x => x[0] + ' 0 R').join(' ') + '] >>')];
 ogg[f1 - 1] = [testo('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>')];
 ogg[f2 - 1] = [testo('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>')];
-if (im) ogg[im - 1] = [testo('<< /Type /XObject /Subtype /Image /Width ' + immagine.w + ' /Height ' + immagine.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + immagine.dati.length + ' >>\nstream\n'), immagine.dati, testo('\nendstream')];
+immagini.forEach((immagine, j) => { ogg[ims[j] - 1] = [testo('<< /Type /XObject /Subtype /Image /Width ' + immagine.w + ' /Height ' + immagine.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + immagine.dati.length + ' >>\nstream\n'), immagine.dati, testo('\nendstream')]; });
 pagine.forEach((p, i) => {
 const c = p.join('\n');
-ogg[idPag[i][0] - 1] = [testo('<< /Type /Page /Parent ' + radice + ' 0 R /MediaBox [0 0 ' + n(P.w) + ' ' + n(P.h) + '] /Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R >>' + (im ? ' /XObject << /Im1 ' + im + ' 0 R >>' : '') + ' >> /Contents ' + idPag[i][1] + ' 0 R >>')];
+ogg[idPag[i][0] - 1] = [testo('<< /Type /Page /Parent ' + radice + ' 0 R /MediaBox [0 0 ' + n(P.w) + ' ' + n(P.h) + '] /Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R >>' + (ims.length ? ' /XObject << ' + ims.map((x, j) => '/Im' + (j + 1) + ' ' + x + ' 0 R').join(' ') + ' >>' : '') + ' >> /Contents ' + idPag[i][1] + ' 0 R >>')];
 ogg[idPag[i][1] - 1] = [testo('<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream')];
 });
 ogg[inf - 1] = [testo('<< /Title ' + strPdf((info && info.titolo) || 'Documento') + ' /Producer (RILSIN) /Creator (RILSIN) >>')];
