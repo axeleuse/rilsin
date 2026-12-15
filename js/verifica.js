@@ -327,7 +327,7 @@ const p = P[T] || { T, dist: [], asc: null, ord: null, metodo: 'distanze', quali
 delete P[T];
 p.vuote = (vuote[T] || []).filter(v => !p.dist.some(d => d.da === v.da));
 delete vuote[T];
-const prese = p.dist.map(d => d.da).concat(p.vuote.map(v => v.da));
+const prese = p.dist.map(d => d.da).concat(p.vuote.map(v => v.da).filter(L => !base.length || base.indexOf(L) >= 0));
 p.mancanti = [];
 if (p.metodo === 'ortogonali') {
 if (p.qualita && p.qualita.liv === 'accettabile' && !prese.length) {

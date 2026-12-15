@@ -133,7 +133,10 @@ g = best.c; denom = best.d;
 const note = s.fuoriScala ? 'A4 ' + (g.landscape ? 'orizzontale' : 'verticale') + ' — DISEGNO NON IN SCALA (schizzo).'
 : `A4 ${g.landscape ? 'orizzontale' : 'verticale'} — scala 1:${denom}` + (denom !== s.scaleDenom ? ` (adattata per stare in A4; scala scelta 1:${s.scaleDenom}. Per tenerla: «Mantieni sempre la scala scelta»)` : '') +
 (tagliata ? ' — alla scala scelta il disegno è più grande del foglio: le parti fuori dalla cornice tratteggiata non si stampano' : '') + (force ? ' — orientamento forzato' : '') + '.';
-return Object.assign(g, { denom, note, adattata: denom !== s.scaleDenom, tagliata, centro: { x: b.x + b.w / 2, y: b.y + b.h / 2 } });
+const cf = po.centroFoglio, sp = cf && isFinite(+cf.x) && isFinite(+cf.y) ? cf : null;
+const nota = sp && !s.fuoriScala ? note.replace(/\.$/, '') + ' — area di stampa spostata a mano' + (tagliata ? '.' : ': le parti fuori dalla cornice tratteggiata non si stampano.') : note;
+return Object.assign(g, { denom, note: nota, adattata: denom !== s.scaleDenom, tagliata, spostata: !!sp,
+centro: sp ? { x: +sp.x, y: +sp.y } : { x: b.x + b.w / 2, y: b.y + b.h / 2 } });
 },
 buildTavola(opz) {
 opz = opz || {};

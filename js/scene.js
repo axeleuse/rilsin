@@ -165,8 +165,8 @@ if (this._foglio !== undefined) return this._foglio;
 const b = this.boundsDisegno();
 if (!b || this.fuoriScala || !RS.exportUtil || !RS.exportUtil.pianoTavola) return (this._foglio = null);
 const T = RS.exportUtil.pianoTavola();
-const pw = T.Aw * T.denom / 1000, ph = T.Ah * T.denom / 1000, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-return (this._foglio = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph, denom: T.denom, landscape: T.landscape, adattata: T.adattata, tagliata: T.tagliata });
+const pw = T.Aw * T.denom / 1000, ph = T.Ah * T.denom / 1000, cx = T.centro ? T.centro.x : b.x + b.w / 2, cy = T.centro ? T.centro.y : b.y + b.h / 2;
+return (this._foglio = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph, denom: T.denom, landscape: T.landscape, adattata: T.adattata, tagliata: T.tagliata, spostata: !!T.spostata });
 },
 drawGrid() {
 const g = this.gGrid; if (!g) return;
@@ -204,6 +204,11 @@ const r = document.createElementNS(SVGNS, 'rect');
 [['x', F.x], ['y', F.y], ['width', F.w], ['height', F.h], ['fill', 'none'], ['stroke', '#5b6573'], ['stroke-width', 1.2],
 ['stroke-dasharray', '7 5'], ['vector-effect', 'non-scaling-stroke']].forEach(a => r.setAttribute(a[0], a[1]));
 g.appendChild(r);
+const presa = r.cloneNode(false);
+const dito = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+[['stroke', 'rgba(0,0,0,0)'], ['stroke-width', dito ? 28 : 16], ['stroke-dasharray', ''], ['pointer-events', 'stroke'], ['cursor', 'move'], ['data-foglio', '1']].forEach(a => presa.setAttribute(a[0], a[1]));
+const tt = document.createElementNS(SVGNS, 'title'); tt.textContent = 'Trascina per spostare l\'area di stampa'; presa.appendChild(tt);
+g.appendChild(presa);
 },
 _buildDefs() {
 this.defs.innerHTML =
@@ -477,6 +482,7 @@ clear() {
 this.elements = []; this.selection = []; this.seq = 1; this.misure = []; this.guides = { v: [], h: [] };
 this.fascicolo = RS.fascicolo ? RS.fascicolo.vuoto() : { photos: [] };
 this.calcoli = null;
+if (this.printOpts) { this.printOpts = Object.assign({}, this.printOpts); delete this.printOpts.centroFoglio; }
 this._hist = []; this._hpos = -1;
 this.render(); this.snapshot(true); this.emit('change'); this.emit('select');
 },

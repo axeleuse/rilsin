@@ -627,7 +627,7 @@ const tm = t.meta || {};
 S.meta = {}; if (tm.comando) S.meta.comando = tm.comando; if (tm.comando2) S.meta.comando2 = tm.comando2; if (tm.stazione) S.meta.stazione = tm.stazione;
 S.applyMetaDefaults();
 if (t.scaleDenom) S.scaleDenom = t.scaleDenom;
-S.printOpts = Object.assign({}, t.printOpts || {});
+S.printOpts = Object.assign({}, t.printOpts || {}); delete S.printOpts.centroFoglio;
 S.emit('view');
 },
 openDialog() {
@@ -1507,6 +1507,49 @@ const primo = m.querySelector('.scelta-opt.primario') || m.querySelector('.scelt
 if (primo && !cerca) primo.focus();
 });
 },
+async misureDaCaposaldo(c, nuovo) {
+const S = RS.scene; if (!c || !c.letter || !S.get(c.id)) return;
+const L = String(c.letter).toUpperCase(), it = v => v.toFixed(1).replace('.', ',') + ' m';
+const altri = S.elements.filter(e => e.letter && e.id !== c.id).sort((a, b) => String(a.letter).localeCompare(String(b.letter)));
+const mb = (S.meta && S.meta.base) || {};
+let A = S.get(mb.aId), B = S.get(mb.bId);
+if (!(A && B && A !== B)) { if (altri.length < 2) return; A = altri[0]; B = altri[1]; }
+if (A.id === c.id || B.id === c.id) { if (!nuovo) this.toast('Il caposaldo ' + L + ' è della base: i punti si misurano già da lì'); return; }
+if (nuovo) numeraPuntiUtili();
+const voci = [];
+RS.verifica.schedaRilievo().gruppi.filter(g => g.tipo === 'veicolo' || g.tipo === 'punti').forEach(g => g.punti.forEach(p => {
+let P = null;
+if (g.tipo === 'veicolo') {
+const v = g.el, r = (v.rilpts || []).find(x => String(v.label).toUpperCase() + x.n === p.T); if (!r) return;
+const l = RS.elements.locale ? RS.elements.locale(v, r.lx, r.ly) : r, a = (v.rot || 0) * Math.PI / 180;
+P = { x: v.x + l.lx * Math.cos(a) - l.ly * Math.sin(a), y: v.y + l.lx * Math.sin(a) + l.ly * Math.cos(a) };
+} else if (p.el) P = { x: p.el.x, y: p.el.y };
+if (!P) return;
+const d = q => Math.hypot(q.x - P.x, q.y - P.y), gia = p.dist.some(x => x.da === L) || (p.vuote || []).some(x => x.da === L);
+voci.push({ T: p.T, nome: p.nome || '', gruppo: g.titolo, dC: d(c), dA: d(A), dB: d(B), gia, vicino: !gia && d(c) < d(A) && d(c) < d(B) });
+}));
+if (!voci.length) {
+if (nuovo) this.toast('Caposaldo ' + L + ': si misura da ' + A.letter + ' e ' + B.letter + '. Quando ci saranno veicoli o punti, quelli da misurare da ' + L + ' si scelgono nelle sue proprietà', 7000);
+return;
+}
+const vicini = new Set(voci.filter(v => v.vicino).map(v => v.gruppo));
+voci.sort((a, b) => vicini.has(b.gruppo) - vicini.has(a.gruppo));
+let gr = '';
+const html = `<p class="scelta-testo">${nuovo ? `Il caposaldo ${escAttr(L)} si posiziona con le distanze da ${escAttr(A.letter)} e da ${escAttr(B.letter)}. ` : ''}Quali altri punti misuri da ${escAttr(L)}? Sono già spuntati quelli più vicini a ${escAttr(L)} che alla base.</p>` +
+'<div class="miscap">' + voci.map(v => (v.gruppo !== gr ? `<div class="miscap-g">${escAttr(gr = v.gruppo)}</div>` : '') +
+`<label class="miscap-r"><input type="checkbox" value="${escAttr(v.T)}"${v.vicino || v.gia ? ' checked' : ''}${v.gia ? ' disabled' : ''}>
+             <span><b>${escAttr(v.T)}</b> ${escAttr(v.nome)}<small>${v.gia ? 'già in elenco da ' + escAttr(L) : `sul disegno circa ${it(v.dC)} da ${escAttr(L)}, ${it(v.dA)} da ${escAttr(A.letter)}, ${it(v.dB)} da ${escAttr(B.letter)}`}</small></span></label>`).join('') + '</div>';
+const k = await this.scelta({ titolo: 'Misure dal caposaldo ' + L, html, opzioni: [
+{ k: 'ok', t: 'Aggiungi le misure spuntate', d: 'le chiedono le misure guidate, insieme alle altre', primario: true },
+{ k: 'no', t: nuovo ? 'No, solo le distanze da ' + A.letter + ' e ' + B.letter : 'Chiudi senza aggiungere' }] });
+if (k !== 'ok') return;
+const scelti = [...el('sceltaModal').querySelectorAll('.miscap input:checked:not(:disabled)')].map(i => i.value);
+if (!scelti.length) { this.toast('Nessun punto spuntato: nessuna misura aggiunta da ' + L); return; }
+S.misure = S.misure || [];
+scelti.forEach(T => S.misure.push({ descr: L + '→' + T, val: '' }));
+S.snapshot(); if (this.refreshMeasures) this.refreshMeasures();
+this.toast(scelti.length === 1 ? 'Aggiunta la misura ' + L + '→' + scelti[0] + ': si prende in Misure guidate' : 'Aggiunte ' + scelti.length + ' misure da ' + L + ' (' + scelti.join(', ') + '): si prendono in Misure guidate', 6000);
+},
 chiediTesto(opz) {
 return new Promise(fine => {
 let m = el('sceltaModal');
@@ -2034,6 +2077,7 @@ if (j >= 0 && bers[j + 1]) this._triBersaglio = bers[j + 1].k;
 this._triClosePanel();
 this._triC = { A: null };
 this.toast('✓ ' + titolo + ' posizionato. Clicca altri due capisaldi per il punto seguente (Esc per uscire).', 7000, this._triAzioni(sc.cosa));
+if (sc.cosa === 'cap' && elm) this.misureDaCaposaldo(elm, true);
 },
 _triAzioni(cosa) {
 const az = this._triUltimo && this._triUltimo.altro ? [{ t: '↔ Altro lato', fn: () => this._triAltroLato() }] : [];
@@ -2249,6 +2293,10 @@ el('printBody').innerHTML =
            <div class="gfield" style="grid-column:1/-1"><label>Tabella delle misure sul foglio <span class="pchk-hint">(le stesse righe dell'atto delle misure)</span></label>
              <select id="poTabMis">${[['', 'No'], ['colonna', 'Con la legenda (sotto o accanto)'], ['bs', 'Nel disegno, in basso a sinistra'], ['bd', 'Nel disegno, in basso a destra'], ['as', 'Nel disegno, in alto a sinistra'], ['ad', 'Nel disegno, in alto a destra']]
 .map(([v, l]) => `<option value="${v}"${(po.tabMisure || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+           <div class="gfield" style="grid-column:1/-1"><label>Area di stampa <span class="pchk-hint">${po.centroFoglio
+? '(spostata a mano: inquadra la parte del disegno scelta; quello che resta fuori dalla cornice non si stampa)'
+: '(centrata sul disegno; per inquadrare un\'altra parte trascina la cornice tratteggiata sulla tavola)'}</span></label>
+             ${po.centroFoglio ? '<button class="mini" id="poFoglioCentro">↺ Area di stampa al centro del disegno</button>' : ''}</div>
          </div>
          <div class="po-ordine" id="poOrdine">
            <div class="po-ord-t">Ordine dei riquadri <span class="pchk-hint">(dall'alto in basso; affiancati da sinistra a destra quando non c'è la legenda)</span></div>
@@ -2299,6 +2347,10 @@ try { localStorage.setItem('rilsin:stampaLayout', JSON.stringify({ legenda: S.pr
 S._foglio = undefined; S.drawGrid(); S.drawFoglio();
 };
 el('poDisp').addEventListener('change', () => { S.printOpts = S.printOpts || {}; S.printOpts.disposizione = el('poDisp').value; salvaLayout(); this.renderPrintPreview(); });
+if (el('poFoglioCentro')) el('poFoglioCentro').addEventListener('click', () => {
+S.printOpts = S.printOpts || {}; delete S.printOpts.centroFoglio; S.snapshot();
+S._foglio = undefined; S.drawGrid(); S.drawFoglio(); const sc = el('printBody').scrollTop; this.openPrint(); el('printBody').scrollTop = sc;
+});
 el('poTabMis').addEventListener('change', () => { S.printOpts = S.printOpts || {}; S.printOpts.tabMisure = el('poTabMis').value; salvaLayout(); this.renderPrintPreview(); });
 el('poLegenda').addEventListener('change', () => { S.printOpts = S.printOpts || {}; S.printOpts.legenda = el('poLegenda').checked; salvaLayout(); const sc = el('printBody').scrollTop; this.openPrint(); el('printBody').scrollTop = sc; });
 el('poOrdine').addEventListener('click', ev => {
@@ -4076,6 +4128,9 @@ h += numFld('Dimens. (m)', 'size', round(e.size), 0.1);
 if (e.letter != null) {
 h += textFld('Caposaldo', 'letter', e.letter);
 h += `<div class="mis-hint">Trascina il pallino accanto alla lettera per spostarla sul disegno.</div>`;
+const mbC = (RS.scene.meta && RS.scene.meta.base) || {};
+if (e.id !== mbC.aId && e.id !== mbC.bId && RS.scene.elements.filter(x => x.letter).length > 2)
+h += `<div class="pbtns"><button class="pbtn" data-b="miscap">📏 Misure da questo caposaldo…</button></div>`;
 if (e.llx != null || e.lly != null)
 h += `<div class="pbtns"><button class="pbtn" data-b="lblreset">↺ Riporta la lettera al suo posto</button></div>`;
 }
@@ -4328,6 +4383,7 @@ const e = S.get(sel[0]); if (!e) return;
 delete e.llx; delete e.lly;
 S.render(); S.snapshot(); RS.ui.renderProps(); RS.ui.toast('Lettera riportata nella posizione predefinita'); return;
 }
+if (b.dataset.b === 'miscap') { RS.ui.misureDaCaposaldo(S.get(S.selection[0]), false); return; }
 if (b.dataset.b === 'calibra') { RS.tools.startCalibrate(S.selection[0]); return; }
 if (b.dataset.b === 'ritaglia') { RS.ui.ritagliaSfondo(S.get(S.selection[0])); return; }
 if (b.dataset.b === 'panoapri') { if (RS.panorama) RS.panorama.apri(S.get(S.selection[0])); return; }

@@ -1,10 +1,15 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 284;
-RS.DATA_BUILD = '2026-11-17';
+RS.BUILD = 285;
+RS.DATA_BUILD = '2026-12-16';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 285, data: '2026-12-16', voci: [
+'Area di stampa che si sposta: si prende la cornice tratteggiata sulla tavola (sul bordo, col mouse o col dito) e la si porta sulla parte del disegno da stampare. Resta dove la metti anche se il disegno cresce; nelle opzioni di stampa «Area di stampa al centro del disegno» la rimette al centro.',
+'Caposaldo aggiunto: piazzandone uno oltre ai due della base (dalla tavolozza, dalla triangolazione, dallo schizzo o col tasto destro) l\'app chiede quali altri punti misuri da lì. I punti più vicini al caposaldo nuovo che alla base sono già spuntati, con le distanze approssimative sul disegno; quelli scelti entrano nelle misure guidate insieme alle distanze dalla base. Si riapre dalle proprietà del caposaldo, «Misure da questo caposaldo…».',
+'Autodiagnosi: 103 prove.'
+] },
 { build: 284, data: '2026-11-17', voci: [
 'Telefono, iPhone, file da campo e Firefox: in Apri c\'è «Elimina una tavola». Si sceglie la tavola (con la ricerca se sono tante), si conferma, e sparisce dal dispositivo con le sue immagini, liberando memoria. È definitivo: la conferma ricorda di fare prima la copia di sicurezza se potrebbe servire ancora.',
 'Guida: la tolleranza dei 15 giorni (art. 170-bis del Codice delle assicurazioni private) è scritta solo per l\'assicurazione; per la patente non c\'è.'

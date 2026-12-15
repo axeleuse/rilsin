@@ -1015,7 +1015,7 @@ return c;
 },
 chiediLettera(q) {
 const S = RS.scene, sul = angoloVicino(q), pos = sul || q, usate = S.elements.filter(e => e.letter).map(e => String(e.letter).toUpperCase());
-const metti = l => this.esito(this.azione(() => {
+const metti = l => { this.esito(this.azione(() => {
 const e = simbolo(pos, { sym: 'caposaldo', size: 0.6, color: '#b00', catId: 'caposaldo', nome: 'Caposaldo', letter: l });
 S.meta = S.meta || {};
 const mb = S.meta.base = S.meta.base || {};
@@ -1023,6 +1023,7 @@ if (!mb.aId || !S.get(mb.aId)) mb.aId = e.id; else if (!mb.bId || !S.get(mb.bId)
 const a = S.get(mb.aId), b = mb.bId && S.get(mb.bId);
 return 'Punto fisso ' + l + (sul ? ', sull\'angolo dell\'edificio' : '') + (b && b.id === e.id ? ': base ' + a.letter + '–' + b.letter : '');
 }), true);
+const nuovo = S.elements.filter(x => x.letter === l).pop(); if (nuovo && RS.ui.misureDaCaposaldo) RS.ui.misureDaCaposaldo(nuovo, true); };
 this.testo('Punto fisso' + (sul ? ' sull\'angolo dell\'edificio' : '') + ': scegli la lettera');
 const c = this.campo('altra', 2);
 c.classList.add('corto'); c.style.textTransform = 'uppercase';

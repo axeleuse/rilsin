@@ -1825,3 +1825,9 @@ body.sole{--titolo:#000;--etich:#000}
 .ver-sez,.ver-t small,.pm-qt,table.punti .mtag small,.lay-hint,.rec-note{font-size:11.5px}
 .ver-man{font-size:11.5px}
 .leg-row{font-size:12.5px}
+.miscap{max-height:42vh;overflow:auto;border:1px solid var(--line2);border-radius:8px;padding:4px 8px 8px;margin-bottom:12px}
+.miscap-g{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:9px 0 3px}
+.miscap-r{display:flex;align-items:flex-start;gap:9px;padding:6px 2px;font-size:13px;cursor:pointer;border-top:1px solid var(--line)}
+.miscap-g+.miscap-r{border-top:none}
+.miscap-r input{width:18px;height:18px;margin-top:1px;flex:none}
+.miscap-r small{display:block;color:var(--muted);font-size:11.5px}

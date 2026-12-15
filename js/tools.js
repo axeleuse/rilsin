@@ -138,7 +138,7 @@ l.setAttribute('class', 'ov-snap'); ov.appendChild(l);
 if (best.nome) chipOv(ov, best.x + 14 / px, best.y - 14 / px, best.nome, '#16a34a', 'ov-snap-chip');
 },
 bordoAuto(e) {
-const K = /^(move|resize|vertex|newdrag|rilpt|lbl|arco)$/, op = this._op;
+const K = /^(move|resize|vertex|newdrag|rilpt|lbl|arco|foglio)$/, op = this._op;
 this._ultimoPtr = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType, pointerId: e.pointerId };
 if (!op || !K.test(op.kind) || this._pinch) { this._fermaBordo(); return; }
 const dir = this._dirBordo(e.clientX, e.clientY);
@@ -299,6 +299,12 @@ e.preventDefault(); return;
 const handle = e.target.closest && e.target.closest('[data-handle]');
 if (handle && this.active.mode === 'select') {
 this.startHandle(handle, w, e); return;
+}
+const fg = e.target.closest && e.target.closest('[data-foglio]');
+if (fg && (this.active.mode === 'select' || this.active.mode === 'freehand')) {
+const T = RS.exportUtil.pianoTavola();
+this._op = { kind: 'foglio', sx: w.x, sy: w.y, x0: T.centro.x, y0: T.centro.y, moved: false };
+e.preventDefault(); return;
 }
 const rp = e.target.closest && e.target.closest('[data-rilpt],[data-rilnum]');
 if (rp && this.active.mode === 'select') {
@@ -600,6 +606,11 @@ if (op.kind === 'vertex') {
 const el = RS.scene.get(op.id); if (!el) return;
 el.pts[op.i] = mkPt(this.snapPoint(w)); RS.scene.render(); return;
 }
+if (op.kind === 'foglio') {
+const S = RS.scene; S.printOpts = S.printOpts || {};
+S.printOpts.centroFoglio = { x: Math.round((op.x0 + w.x - op.sx) * 100) / 100, y: Math.round((op.y0 + w.y - op.sy) * 100) / 100 };
+op.moved = true; S._foglio = undefined; S.drawGrid(); S.drawFoglio(); return;
+}
 if (op.kind === 'rilpt') {
 const v = RS.scene.get(op.vid); if (!v || !v.rilpts || !v.rilpts[op.i]) return;
 const loc = toLocal(w, v.x, v.y, v.rot || 0);
@@ -695,6 +706,8 @@ this.drawSelection();
 if (op.moved) RS.scene.snapshot();
 if (op.schizzo && !op.moved && RS.sketch && RS.sketch.auto) RS.sketch.auto.tratto([{ x: op.sx, y: op.sy }]);
 else if (op.schizzo && op.moved && RS.sketch && RS.sketch.auto && RS.sketch.auto.testo) RS.sketch.auto.testo('Spostato: trascina ancora o scegli una penna');
+} else if (op.kind === 'foglio') {
+if (op.moved) { RS.scene.snapshot(); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
 } else if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'resize' || op.kind === 'vertex' || op.kind === 'rilpt' || op.kind === 'lbl' || op.kind === 'braccio' || op.kind === 'arco') {
 if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'arco') this.hideRotBadge();
 RS.scene.gOverlay.querySelectorAll('.guida').forEach(n => n.remove());
@@ -806,6 +819,7 @@ if (def.posa) el.posa = def.posa;
 const added = RS.scene.add(el);
 RS.scene.select(added.id);
 this.toSelect();
+if (added.letter && RS.ui && RS.ui.misureDaCaposaldo) RS.ui.misureDaCaposaldo(added, true);
 },
 startCalibrate(imgId) {
 this.setTool({ mode: 'calibrate' });
