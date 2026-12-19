@@ -4132,6 +4132,8 @@ if (e.type === 'island') h += selFld('Forma', 'shape', e.shape || 'ovale', [['ov
 if (e.type === 'island') h += selFld('Fondo', 'fondo', e.fondo || 'verde', [['verde','Verde (rialzata)'],['pavimentata','Pavimentata (rialzata)'],['zebrata','Zebrata (a raso)']]);
 if (e.type === 'parking') h += selFld('Stalli', 'angolo', String(e.angolo == null ? 90 : e.angolo),
 [['90','A pettine (90°)'],['60','A spina (60°)'],['45','A spina (45°)'],['0','In linea']]);
+if (e.type === 'parking') h += selFld('Fondo', 'fondo', e.fondo === 'strada' ? 'strada' : 'asfalto',
+[['asfalto', 'Asfalto (parcheggio fuori dalla strada)'], ['strada', 'Trasparente (stalli dipinti sulla carreggiata)']]);
 if (e.type === 'north') {
 h += numFld('Dimens. (m)', 'size', round(e.size), 0.5);
 h += stylePicker(e.style || 'classica', NORTH_STYLES);

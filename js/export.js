@@ -410,7 +410,7 @@ return a ? `rgba(${y},${y},${y}${a})` : `rgb(${y},${y},${y})`;
 });
 }
 exportUtil.inGrigio = inGrigio;
-const STRADE = ['road', 'raccordo', 'roadway', 'curva', 'nucleo', 'ramp', 'roundabout', 'svasatura'], SEGNI = ['mark', 'stopline', 'crosswalk', 'zebrapath'];
+const STRADE = ['road', 'raccordo', 'roadway', 'curva', 'nucleo', 'ramp', 'roundabout', 'svasatura', 'parking'], SEGNI = ['mark', 'stopline', 'crosswalk', 'zebrapath'];
 function rgbDi(c) {
 c = String(c || '').trim().toLowerCase();
 if (!c || c === 'none' || c.indexOf('url(') === 0 || c === 'transparent') return null;
@@ -428,11 +428,13 @@ const NS = 'http://www.w3.org/2000/svg', FORME = 'rect,path,circle,ellipse,polyg
 const sel = t => t.map(x => '.el-' + x).join(',');
 const contorni = document.createElementNS(NS, 'g');
 contorni.setAttribute('class', 'bn-contorni');
-const piena = n => n.tagName !== 'line' && fondo(n.getAttribute('fill'));
+const piena = n => n.tagName !== 'line' && !n.hasAttribute('data-trasp') && fondo(n.getAttribute('fill'));
 const tratto = n => !piena(n) && fondo(n.getAttribute('stroke')) && parseFloat(n.getAttribute('stroke-width')) >= 1;
 const strade = root.querySelectorAll(sel(STRADE));
 strade.forEach(g => {
 const c = g.cloneNode(true);
+c.querySelectorAll('clipPath').forEach(n => n.remove());
+c.querySelectorAll('[clip-path]').forEach(n => n.removeAttribute('clip-path'));
 c.querySelectorAll(FORME + ',text').forEach(n => {
 if (n.tagName === 'text' || !(piena(n) || tratto(n))) { n.remove(); return; }
 const largo = tratto(n) ? parseFloat(n.getAttribute('stroke-width')) + 0.16 : 0.16;
@@ -443,7 +445,7 @@ n.removeAttribute('stroke-dasharray'); n.removeAttribute('vector-effect'); n.rem
 contorni.appendChild(c);
 g.querySelectorAll(FORME).forEach(n => {
 if (piena(n)) n.setAttribute('fill', '#fff');
-else if (chiaro(n.getAttribute('fill'))) n.setAttribute('fill', '#000');
+else if (!n.hasAttribute('data-trasp') && chiaro(n.getAttribute('fill'))) n.setAttribute('fill', '#000');
 if (tratto(n)) n.setAttribute('stroke', '#fff');
 else if (chiaro(n.getAttribute('stroke'))) n.setAttribute('stroke', '#000');
 });

@@ -1,10 +1,14 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 286;
-RS.DATA_BUILD = '2026-12-16';
+RS.BUILD = 287;
+RS.DATA_BUILD = '2026-12-19';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 287, data: '2026-12-19', voci: [
+'Stalli di sosta visibili anche fuori dalla strada: prima erano solo righe bianche e sulla tavola bianca (un parcheggio a lato della strada) sparivano, anche in stampa. Ora hanno il fondo d\'asfalto con le righe bianche. Per gli stalli dipinti sulla carreggiata, nelle proprietà, Fondo: «Trasparente». In bianco e nero tecnico diventano come le strade: fondo bianco, bordo e righe neri (anche quelli a spina).',
+'Autodiagnosi: 105 prove.'
+] },
 { build: 286, data: '2026-12-16', voci: [
 'Riquadro di dettaglio sulla planimetria: quando il disegno intero viene piccolo (una strada lunga stampata a 1:500) la zona dell\'urto si stampa ingrandita sullo stesso foglio, con la sua scala. In Stampa, «Aggiungi un dettaglio»: sulla tavola compare un rettangolo rosso già attorno ai veicoli, si sposta dal bordo e si ridimensiona dagli angoli. Il disegno si scosta per fargli posto. A scelta anche, o soltanto, su un secondo foglio; se sul primo non ci sta abbastanza ingrandito va da solo sul secondo. Vale per stampa, PDF, PNG, SVG e fascicolo completo.',
 'Scritta BOZZA: in cima alle opzioni di stampa un avviso dice perché esce, con due tasti. «Chiudi il rilievo» la toglie da tutti i documenti; «Stampa senza scritta» solo dalla planimetria, compresa la voce «Stato: BOZZA» fra i dati, che prima restava.',

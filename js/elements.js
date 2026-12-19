@@ -2434,7 +2434,11 @@ mk('path', { d, fill: 'none', stroke: '#fff', 'stroke-width': 0.15, 'stroke-line
 }
 function drawParking(g, e) {
 const W = e.w, H = e.h, hw = W/2, hh = H/2;
-mk('rect', { x: -hw, y: -hh, width: W, height: H, fill: 'rgba(255,255,255,.04)', stroke: '#fff', 'stroke-width': 0.1 }, g);
+if (e.fondo === 'strada') mk('rect', { x: -hw, y: -hh, width: W, height: H, fill: 'rgba(255,255,255,.04)', stroke: '#fff', 'stroke-width': 0.1, 'data-trasp': 1 }, g);
+else {
+mk('rect', { x: -hw, y: -hh, width: W, height: H, fill: e.color || '#9aa0a6', stroke: '#fff', 'stroke-width': 0.1 }, g);
+mk('rect', { x: -hw, y: -hh, width: W, height: H, fill: 'url(#patAsfalto)', 'data-trasp': 1 }, g);
+}
 const ang = e.angolo == null ? 90 : +e.angolo;
 if (ang <= 0) {
 const n = Math.max(1, Math.round(W / 5));
