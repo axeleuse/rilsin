@@ -63,11 +63,13 @@ return o;
 function alleggerisci(doc) {
 if (!doc || !Array.isArray(doc.elements)) return doc;
 const out = Object.assign({}, doc);
+inScrittura = new Set(doc.elements.filter(e => e && isImg(e.href)).map(e => impronta(e.href)));
 out.elements = doc.elements.map(e => {
 if (!e || !isImg(e.href)) return e;
 const h = impronta(e.href);
 const k = IMG + h;
-if (localStorage.getItem(k) == null) scrivi(k, e.href);
+if (!esisteImg(k)) metti(k, e.href);
+else if (grande) mem.set(k, e.href);
 return Object.assign({}, e, { href: REF + h });
 });
 return out;
@@ -78,14 +80,16 @@ let tocca = false;
 const els = doc.elements.map(e => {
 if (!e || typeof e.href !== 'string' || e.href.indexOf(REF) !== 0) return e;
 tocca = true;
-const img = localStorage.getItem(IMG + e.href.slice(REF.length));
+const img = leggi(IMG + e.href.slice(REF.length));
 return Object.assign({}, e, { href: img || '' });
 });
 return tocca ? Object.assign({}, doc, { elements: els }) : doc;
 }
-function pulisciImmagini() {
+let inScrittura = new Set();
+function pulisciImmagini(tieniInScrittura) {
+if (grande) { pulisciGrande(); return; }
 try {
-const usate = new Set();
+const usate = new Set(tieniInScrittura ? inScrittura : []);
 [AUTO, VERS, KEY].forEach(k => {
 const s = localStorage.getItem(k) || '';
 const re = /rsimg:([0-9a-z]+)/g; let m;
@@ -106,7 +110,7 @@ const v = JSON.parse(localStorage.getItem(VERS) || '[]');
 if (!v.length) return false;
 const resto = v.slice(0, Math.floor(v.length / 2));
 if (resto.length) localStorage.setItem(VERS, JSON.stringify(resto)); else localStorage.removeItem(VERS);
-pulisciImmagini();
+pulisciImmagini(true);
 return true;
 } catch (e) { return false; }
 }
@@ -119,6 +123,129 @@ if (k === VERS || !liberaSpazio()) throw e;
 }
 }
 localStorage.setItem(k, valore);
+}
+let grande = false, guasto = false, canale = null;
+const mem = new Map(), chiaviImg = new Set();
+const eImg = k => k.indexOf(IMG) === 0;
+const leggi = k => grande ? (mem.has(k) ? mem.get(k) : null) : localStorage.getItem(k);
+const esisteImg = k => grande ? chiaviImg.has(k) : localStorage.getItem(k) != null;
+let sporchi = new Map(), coda = Promise.resolve(), erroreScrittura = null, inCoda = false;
+function dbTavole() {
+return new Promise((ok, ko) => {
+if (!window.indexedDB) { ko(new Error('memoria grande non disponibile')); return; }
+const t = setTimeout(() => ko(new Error('la memoria del dispositivo non risponde')), 6000);
+const r = indexedDB.open('rilsin-tavole', 1);
+r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('dati')) r.result.createObjectStore('dati'); };
+r.onsuccess = () => { clearTimeout(t); ok(r.result); };
+r.onerror = () => { clearTimeout(t); ko(r.error); };
+});
+}
+async function conTavole(modo, fn) {
+const d = await dbTavole();
+try {
+return await new Promise((ok, ko) => {
+const t = d.transaction('dati', modo), st = t.objectStore('dati'); let q;
+try { q = fn(st, t); } catch (e) { try { t.abort(); } catch (e2) {} ko(e); return; }
+t.oncomplete = () => ok(Array.isArray(q) ? q.map(r => r.result) : q && 'result' in q ? q.result : undefined);
+t.onerror = () => ko(t.error); t.onabort = () => ko(t.error || new Error('scrittura interrotta'));
+});
+} finally { d.close(); }
+}
+function metti(k, valore) {
+if (!grande) { scrivi(k, valore); return; }
+mem.set(k, valore); if (eImg(k)) chiaviImg.add(k);
+if (k === AUTO) { try { localStorage.setItem(AUTO, valore); } catch (e) { try { localStorage.removeItem(AUTO); } catch (e2) {} } }
+sporchi.set(k, valore); accoda();
+}
+function leva(k) {
+if (!grande || k === AUTO) { try { localStorage.removeItem(k); } catch (e) {} if (!grande) return; }
+mem.delete(k); chiaviImg.delete(k); sporchi.set(k, null); accoda();
+}
+function accoda() { if (inCoda) return; inCoda = true; coda = coda.then(scriviSporchi); }
+async function scriviSporchi() {
+inCoda = false;
+const giro = sporchi; sporchi = new Map(); if (!giro.size) return;
+const fai = () => conTavole('readwrite', st => { giro.forEach((v, k) => { if (v === null) st.delete(k); else st.put(v, k); }); });
+try {
+try { await fai(); }
+catch (e) {
+if (!pieno(e)) throw e;
+const v = JSON.parse(leggi(VERS) || '[]'); if (v.length < 2) throw e;
+const resto = JSON.stringify(v.slice(0, Math.floor(v.length / 2))); mem.set(VERS, resto); giro.set(VERS, resto);
+await fai();
+}
+erroreScrittura = null;
+if (giro.has(KEY)) tuttoBene('tavola');
+if (canale) { try { canale.postMessage([...giro.keys()].filter(k => !eImg(k) && k !== AUTO)); } catch (e) {} }
+const a = mem.get(AUTO) || ''; [...mem.keys()].forEach(k => { if (eImg(k) && !sporchi.has(k) && a.indexOf(REF + k.slice(IMG.length)) < 0) mem.delete(k); });
+} catch (e) {
+erroreScrittura = e;
+giro.forEach((v, k) => { if (!sporchi.has(k)) sporchi.set(k, v); });
+avvisa(giro.has(KEY) ? 'tavola' : 'bozza', e);
+}
+}
+async function scritto() { if (!grande) return; if (sporchi.size) accoda(); await coda; if (erroreScrittura) throw erroreScrittura; }
+function pulisciGrande() {
+coda = coda.then(async () => {
+if (sporchi.size || erroreScrittura) return;
+const via = [];
+await conTavole('readwrite', st => {
+const q = [st.get(KEY), st.get(VERS), st.get(AUTO), st.getAllKeys()];
+q[3].onsuccess = () => {
+const usate = new Set(inScrittura);
+q.slice(0, 3).map(r => r.result || '').concat(mem.get(AUTO) || '', mem.get(KEY) || '', mem.get(VERS) || '').forEach(s => { const re = /rsimg:([0-9a-z]+)/g; let m; while ((m = re.exec(s))) usate.add(m[1]); });
+(q[3].result || []).forEach(k => { if (eImg(String(k)) && !usate.has(String(k).slice(IMG.length)) && !sporchi.has(k)) { st.delete(k); chiaviImg.delete(k); via.push(k); } });
+};
+});
+if (via.length && canale) canale.postMessage([]);
+}).catch(() => {});
+}
+async function prepara(doc) {
+if (!grande || !doc) return;
+const k = [...new Set((doc.elements || []).map(e => e && typeof e.href === 'string' && e.href.indexOf(REF) === 0 ? IMG + e.href.slice(REF.length) : '').filter(x => x && !mem.has(x)))];
+if (!k.length) return;
+const v = await conTavole('readonly', st => k.map(x => st.get(x)));
+k.forEach((x, i) => { if (v[i] != null) mem.set(x, v[i]); });
+}
+async function allinea() {
+if (!grande) return;
+await coda; if (sporchi.has(KEY) || sporchi.has(VERS)) return;
+const [t, v, k] = await conTavole('readonly', st => [st.get(KEY), st.get(VERS), st.getAllKeys()]);
+if (t != null) mem.set(KEY, t); else mem.delete(KEY);
+if (v != null) mem.set(VERS, v); else mem.delete(VERS);
+chiaviImg.clear(); (k || []).forEach(x => { if (eImg(String(x))) chiaviImg.add(x); }); sporchi.forEach((s, x) => { if (eImg(x) && s !== null) chiaviImg.add(x); });
+}
+const elencoJson = s => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+async function avviaMemoria() {
+let c;
+try { c = await conTavole('readonly', st => [st.get(KEY), st.get(VERS), st.get(AUTO), st.getAllKeys()]); }
+catch (e) { try { guasto = localStorage.getItem('rilsin:deposito') === 'grande'; } catch (e2) {} return; }
+try {
+const vecchie = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === KEY || k === VERS || (k && eImg(k))) vecchie.push(k); }
+let tav = c[0], ver = c[1], autoG = c[2]; const autoL = localStorage.getItem(AUTO);
+if (vecchie.length) {
+const per = new Map(); elencoJson(tav).concat(elencoJson(localStorage.getItem(KEY))).forEach(t => { const p = per.get(t.id); if (!p || String(t.salvataIl || '') >= String(p.salvataIl || '')) per.set(t.id, t); });
+const daPorre = new Map();
+tav = JSON.stringify([...per.values()]);
+ver = JSON.stringify(elencoJson(ver).concat(elencoJson(localStorage.getItem(VERS))).sort((a, b) => b.ts - a.ts).slice(0, MAX_VER));
+daPorre.set(KEY, tav); daPorre.set(VERS, ver); vecchie.filter(eImg).forEach(k => daPorre.set(k, localStorage.getItem(k)));
+await conTavole('readwrite', st => { daPorre.forEach((v, k) => st.put(v, k)); });
+const chiavi = [...daPorre.keys()], letti = await conTavole('readonly', st => chiavi.map(k => st.get(k)));
+if (chiavi.some((k, i) => letti[i] !== daPorre.get(k))) throw new Error('copia non identica');
+vecchie.forEach(k => localStorage.removeItem(k));
+vecchie.filter(eImg).forEach(k => c[3].push(k));
+}
+if (tav != null) mem.set(KEY, tav); if (ver != null) mem.set(VERS, ver);
+const quando = s => { try { return JSON.parse(s).autoAt || ''; } catch (e) { return ''; } };
+const a = autoL && autoG ? (quando(autoL) >= quando(autoG) ? autoL : autoG) : autoL || autoG;
+if (a) mem.set(AUTO, a);
+(c[3] || []).forEach(k => { if (eImg(String(k))) chiaviImg.add(k); });
+grande = true; localStorage.setItem('rilsin:deposito', 'grande');
+if (a) { try { await prepara(JSON.parse(a)); } catch (e) {} }
+if (typeof BroadcastChannel === 'function') { canale = new BroadcastChannel('rilsin-tavole'); canale.onmessage = () => { allinea().catch(() => {}); }; }
+} catch (e) {
+grande = false; mem.clear(); chiaviImg.clear(); guasto = !!(c[0] && c[0] !== '[]');
+}
 }
 const TIPO_FILE = [{ description: 'Tavola RILSIN', accept: { 'application/json': ['.json'] } }];
 const MAX_RECENTI = 8;
@@ -245,7 +372,7 @@ const S = RS.scene; if (!S || S._agganciataBozze) return;
 S._agganciataBozze = true;
 const cambia = (nuovoId, doc) => {
 if (RS.ui && RS.ui._ready) {
-let prima = null; try { prima = localStorage.getItem(AUTO); } catch (e) {}
+let prima = null; try { prima = leggi(AUTO); } catch (e) {}
 const m = prima && /"bozzaId":"([^"]+)"/.exec(prima);
 const stessa = (m && m[1] === nuovoId) || (doc && doc.autoAt && prima && prima.indexOf('"autoAt":"' + doc.autoAt + '"') >= 0);
 if (prima && !stessa) bozzaDaParte(prima);
@@ -306,7 +433,7 @@ try {
 const doc = RS.scene.toJSON();
 const fascVuoto = !RS.fascicolo || RS.fascicolo.vuotoDiFatto(doc.fascicolo || { photos: [] });
 if ((!doc.elements || !doc.elements.length) && fascVuoto && !nCoinvolti(doc)) {
-const prec = localStorage.getItem(AUTO);
+const prec = leggi(AUTO);
 if (prec && (/"elements":\[\s*\{/.test(prec) || /"(?:photos|documenti)":\[\s*\{/.test(prec) || /"(?:veicoli|pedoni|testimoni)":\[\s*\{/.test(prec))) return true;
 }
 doc.autoAt = new Date().toISOString();
@@ -314,7 +441,7 @@ doc.autoNome = this.currentName || '';
 doc.autoId = this.currentId || '';
 doc.bozzaId = this._bozzaId || (this._bozzaId = nuovaBozza());
 doc.autoSalvata = !!(RS.ui && RS.ui._ready && !RS.ui._dirty);
-scrivi(AUTO, JSON.stringify(alleggerisci(doc)));
+metti(AUTO, JSON.stringify(alleggerisci(doc)));
 tuttoBene('bozza');
 if (RS.home && RS.home.aggiornaMiniatura && doc.elements && doc.elements.length) RS.home.aggiornaMiniatura(doc.bozzaId);
 return true;
@@ -355,21 +482,21 @@ if (!haDatiPersonali(d)) return;
 const sc = scadenzaDati(d, modificataIl(d));
 if (sc > ora && sc - ora <= PREAVVISO * GIORNO) out.push({ chi, id: d.id || '', bozzaId: d.bozzaId || '', nome: d.autoNome || d.nome || 'Disegno senza nome', scade: sc });
 };
-try { const s = localStorage.getItem(AUTO); if (s) vedi(JSON.parse(s), 'bozza'); } catch (e) {}
+try { const s = leggi(AUTO); if (s) vedi(JSON.parse(s), 'bozza'); } catch (e) {}
 this.list().forEach(d => vedi(d, 'tavola'));
 return out;
 },
 contaConDati() {
 let n = 0;
-try { const s = localStorage.getItem(AUTO); if (s && haDatiPersonali(JSON.parse(s))) n++; } catch (e) {}
+try { const s = leggi(AUTO); if (s && haDatiPersonali(JSON.parse(s))) n++; } catch (e) {}
 return n + this.list().filter(haDatiPersonali).length;
 },
 prolungaDati(voci) {
 const fino = new Date(Date.now() + GIORNI_DATI * GIORNO).toISOString();
 const tocca = d => voci.some(v => (v.id && d.id === v.id) || (v.bozzaId && d.bozzaId === v.bozzaId));
 try {
-const s = localStorage.getItem(AUTO);
-if (s) { const d = JSON.parse(s); if (tocca(d)) { d.meta = d.meta || {}; d.meta.conservaFino = fino; scrivi(AUTO, JSON.stringify(d)); } }
+const s = leggi(AUTO);
+if (s) { const d = JSON.parse(s); if (tocca(d)) { d.meta = d.meta || {}; d.meta.conservaFino = fino; metti(AUTO, JSON.stringify(d)); } }
 } catch (e) {}
 try { const l = this.list(); let si = false; l.forEach(d => { if (tocca(d)) { d.meta = d.meta || {}; d.meta.conservaFino = fino; si = true; } }); if (si) this._writeList(l); } catch (e) {}
 const S = RS.scene;
@@ -394,19 +521,20 @@ if (S && S.meta && (opz.tutto || opz.tavola || (RS.ui && RS.ui._ready && scegli(
 const vivo = { meta: S.meta, fascicolo: S.fascicolo, elements: S.elements };
 if (togliDatiPersonali(vivo, quando)) {
 n++;
+if (S.azzeraStoria) S.azzeraStoria();
 if (RS.fascicolo && RS.fascicolo.model === S.fascicolo && RS.fascicolo.renderList && RS.fascicolo.scr && !RS.fascicolo.scr.hidden) RS.fascicolo.renderList();
 if (S.emit) S.emit('change');
 this.autosave();
 }
 }
 try {
-const s = localStorage.getItem(AUTO);
-if (s) { const d = JSON.parse(s); if (scegli(d, d.autoAt) && togliDatiPersonali(d, quando)) { scrivi(AUTO, JSON.stringify(d)); n++; } }
+const s = leggi(AUTO);
+if (s) { const d = JSON.parse(s); if (scegli(d, d.autoAt) && togliDatiPersonali(d, quando)) { metti(AUTO, JSON.stringify(d)); n++; } }
 } catch (e) {}
 try {
 const v = this.versions(); let si = false;
 v.forEach(x => { if (x && x.doc && scegli(x.doc, x.ts) && togliDatiPersonali(x.doc, quando)) { si = true; n++; } });
-if (si) localStorage.setItem(VERS, JSON.stringify(v));
+if (si) metti(VERS, JSON.stringify(v));
 } catch (e) {}
 try {
 const l = this.list(); let si = false;
@@ -447,17 +575,23 @@ if (prima > 0) { try { RilsinAndroid.pulisciDocumentiGalleria(String(Math.floor(
 try { localStorage.setItem('rilsin:privacyControllo', quando); } catch (e) {}
 return n;
 },
-getAutosave() { try { const s = localStorage.getItem(AUTO); return s ? completa(riparaTesti(JSON.parse(s))) : null; } catch (e) { return null; } },
-clearAutosave() { try { localStorage.removeItem(AUTO); localStorage.removeItem('rilsin:bozzaMini'); pulisciImmagini(); } catch (e) {} },
-versions() { try { return JSON.parse(localStorage.getItem(VERS) || '[]'); } catch (e) { return []; } },
+getAutosave() { try { const s = leggi(AUTO); return s ? completa(riparaTesti(JSON.parse(s))) : null; } catch (e) { return null; } },
+clearAutosave() { try { leva(AUTO); localStorage.removeItem('rilsin:bozzaMini'); pulisciImmagini(); } catch (e) {} },
+versions() { try { return JSON.parse(leggi(VERS) || '[]'); } catch (e) { return []; } },
 pushVersion(force) {
 const now = Date.now();
 if (!force && this._lastVer && now - this._lastVer < 90000) return;
 this._lastVer = now;
 let arr;
-try { arr = this.versions(); arr.unshift({ ts: now, doc: alleggerisci(RS.scene.toJSON()) }); }
+try {
+const doc = alleggerisci(RS.scene.toJSON());
+if (this.currentId) doc.verId = this.currentId;
+if (this.currentName) doc.nome = this.currentName;
+arr = this.versions(); arr.unshift({ ts: now, doc });
+}
 catch (e) { return; }
 arr = arr.slice(0, MAX_VER);
+if (grande) { metti(VERS, JSON.stringify(arr)); pulisciImmagini(); return; }
 while (arr.length) {
 try { localStorage.setItem(VERS, JSON.stringify(arr)); break; }
 catch (e) { if (!pieno(e)) break; arr = arr.slice(0, arr.length - 1); }
@@ -465,7 +599,15 @@ catch (e) { if (!pieno(e)) break; arr = arr.slice(0, arr.length - 1); }
 if (!arr.length) { try { localStorage.removeItem(VERS); } catch (e) {} }
 pulisciImmagini();
 },
-restoreVersion(i) { const v = this.versions()[i]; if (v) { RS.scene.load(completa(riparaTesti(v.doc))); return true; } return false; },
+restoreVersion(i) {
+const v = this.versions()[i]; if (!v) return false;
+RS.scene.load(completa(riparaTesti(v.doc)));
+if (!v.doc.verId || v.doc.verId !== this.currentId) {
+delete this.currentId; this.currentName = v.doc.nome || '';
+this.staccaFile();
+}
+return true;
+},
 saveTemplate() {
 try {
 const s = RS.scene;
@@ -476,10 +618,10 @@ return true;
 },
 template() { try { const t = localStorage.getItem('scenasinistro:template'); return t ? JSON.parse(t) : null; } catch (e) { return null; } },
 list() {
-try { return JSON.parse(localStorage.getItem(KEY) || '[]'); }
+try { return JSON.parse(leggi(KEY) || '[]'); }
 catch (e) { return []; }
 },
-_writeList(arr) { scrivi(KEY, JSON.stringify(arr)); },
+_writeList(arr) { metti(KEY, JSON.stringify(arr)); },
 save(nome) {
 const doc = RS.scene.toJSON();
 doc.nome = nome || ('Tavola ' + new Date().toLocaleString('it-IT'));
@@ -493,7 +635,7 @@ if (i >= 0) arr[i] = leggera; else arr.push(leggera);
 this._writeList(arr);
 pulisciImmagini();
 this.currentId = doc.id;
-tuttoBene('tavola');
+if (!grande) tuttoBene('tavola');
 return doc;
 },
 saveAs(nome) { delete this.currentId; return this.save(nome); },
@@ -507,12 +649,13 @@ try { this._writeList(this.list().filter(t => t.id !== id)); pulisciImmagini(); 
 if (this.currentId === id) delete this.currentId;
 },
 idFotoUsate() {
+if (guasto) return null;
 const usate = new Set();
 const fasc = RS.scene && RS.scene.fascicolo;
 fotoDi(fasc).forEach(p => p && p.id && usate.add(p.id));
 try {
 [AUTO, VERS, KEY, 'scenasinistro:fascicolo'].forEach(k => {
-const s = localStorage.getItem(k) || '';
+const s = (k === 'scenasinistro:fascicolo' ? localStorage.getItem(k) : leggi(k)) || '';
 const re = /"id":"([A-Za-z0-9_-]+)"/g; let m;
 while ((m = re.exec(s))) usate.add(m[1]);
 });
@@ -674,7 +817,8 @@ if (Array.isArray(fasc.documenti)) doc.fascicolo.documenti = fasc.documenti.map(
 return doc;
 });
 },
-tavolaCompleta(t) {
+async tavolaCompleta(t) {
+await prepara(t);
 const doc = completa(riparaTesti(JSON.parse(JSON.stringify(t))));
 doc.build = doc.build || RS.BUILD;
 const fasc = doc.fascicolo;
@@ -799,7 +943,9 @@ importFile(file, cb) {
 const r = new FileReader();
 r.onload = () => {
 try {
-const doc = JSON.parse(r.result); RS.scene.load(doc); cb && cb(true);
+const doc = completa(riparaTesti(JSON.parse(r.result)));
+if (!doc || typeof doc !== 'object' || (!Array.isArray(doc.elements) && !doc.fascicolo)) throw new Error('non è una tavola di RILSIN');
+RS.scene.load(doc); cb && cb(true);
 if (buildPiuNuova(doc) && RS.ui) RS.ui.toast('⚠ Tavola salvata con RILSIN build ' + doc.build + ', qui c\'è la ' + RS.BUILD + ': aggiorna l\'app prima di modificarla', 9000);
 }
 catch (e) { alert('File non valido: ' + e.message); cb && cb(false); }
@@ -874,6 +1020,7 @@ voci.push({ nome, dati: () => metodo === 0 ? Promise.resolve(z)
 }
 return voci;
 }
+Object.assign(storage, { avviaMemoria, scritto, prepara, allinea, statoMemoria: () => ({ grande, guasto }) });
 storage.creaZip = creaZip;
 storage.leggiZip = leggiZip;
 storage.riparaTesti = riparaTesti;

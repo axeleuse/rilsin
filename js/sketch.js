@@ -648,7 +648,7 @@ let contatto = null;
 function creaVeicolo(p, tipo) {
 const f = forma(p), c = { x: f.cx, y: f.cy }, rs = suStrada(c), def = RS.catalog.veicoloById(CAT[tipo]);
 const nome = tipo === 'moto' ? 'Moto' : tipo === 'bici' ? 'Bici' : 'Veicolo', lt = RS.tools.nextVehicleLabel(), altro = altroVeicolo(f);
-const e = { type: 'vehicle', kind: def.kind, catId: def.id, len: def.len, wid: def.wid, color: def.color, label: lt,
+const e = { type: 'vehicle', kind: def.kind, catId: def.id, len: def.len, wid: def.wid, color: RS.tools.coloreVeicolo(def), label: lt,
 x: +(f.cx * K).toFixed(2), y: +(f.cy * K).toFixed(2), rot: dirSnap(f.g), disegno: { l: +(f.w * K).toFixed(2), w: +(f.h * K).toFixed(2) } };
 let msg = nome + ' ' + lt;
 if (altro) {
@@ -722,7 +722,7 @@ return 'Le strisce vanno disegnate sopra una strada';
 }
 if (t === 'tracce') {
 if (info(p).chiuso) { const f = forma(p); simbolo({ x: f.cx, y: f.cy }, { sym: 'debris', size: +Math.max(.8, (f.w + f.h) / 2 * K).toFixed(2), color: '#7a5a20', catId: 'frammenti', nome: 'Frammenti' }); }
-else S.add({ type: 'skid', pts: regolarizza(p, false).map(aMondo), width: .14, color: '#5a3a10', dashed: true }, false);
+else S.add({ type: 'skid', pts: regolarizza(p, false).map(aMondo), width: .3, color: '#5a3a10', dashed: true }, false);
 return 'Tracce sull\'asfalto';
 }
 if (t === 'frenata') {

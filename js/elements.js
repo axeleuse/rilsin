@@ -117,13 +117,38 @@ return `M${q(x0 + rR)} ${q(-h)} L${q(x1 - rF)} ${q(-h)} C${q(x1 - rF*0.3)} ${q(-
 `L${q(x0 + rR)} ${q(h)} C${q(x0 + rR*0.25)} ${q(h)} ${q(x0)} ${q(h*(ry + (1 - ry)*0.64))} ${q(x0)} ${q(h*ry)} ` +
 `L${q(x0)} ${q(-h*ry)} C${q(x0)} ${q(-h*(ry + (1 - ry)*0.64))} ${q(x0 + rR*0.25)} ${q(-h)} ${q(x0 + rR)} ${q(-h)} Z`;
 }
-function fariEFanali(g, xF, xB, h) {
-const q = v => +v.toFixed(3);
+function luceAngolo(g, xe, dir, s, h, r, o) {
+r = Math.min(r, h);
+const av = dir > 0, k1 = o.tondo ? 0.448 : av ? 0.3 : 0.25, k2 = o.tondo ? 0.552 : av ? 0.65 : 0.64;
+const f = o.tondo ? 1 - r / h : Math.max(0.2, 1 - r / h * (av ? 1.25 : 1.1));
+const A = [xe - dir*r, h], B = [xe - dir*k1*r, h], C = [xe, h*(f + (1 - f)*k2)], D = [xe, h*f];
+const bordo = [];
+for (let i = 0; i <= 24; i++) {
+const t = o.da + (1 - o.da)*i/24, u = 1 - t, c = [u*u*u, 3*u*u*t, 3*u*t*t, t*t*t];
+bordo.push([0, 1].map(j => c[0]*A[j] + c[1]*B[j] + c[2]*C[j] + c[3]*D[j]));
+}
+for (let i = 1; i <= 12; i++) bordo.push([xe, h*f*(1 - i/12)]);
+const N = 12, punti = []; let fatto = 0, j = 1;
+for (let i = 0; i <= N; i++) {
+const vuole = o.lung*i/N;
+for (;;) {
+const l = Math.hypot(bordo[j][0] - bordo[j-1][0], bordo[j][1] - bordo[j-1][1]);
+if (fatto + l >= vuole || j >= bordo.length - 1) {
+const t = l ? Math.min(1, (vuole - fatto)/l) : 0, tx = (bordo[j][0] - bordo[j-1][0])/(l || 1), ty = (bordo[j][1] - bordo[j-1][1])/(l || 1);
+punti.push({ x: bordo[j-1][0] + tx*l*t, y: bordo[j-1][1] + ty*l*t, nx: dir*ty, ny: -dir*tx }); break;
+}
+fatto += l; j++;
+}
+}
+const largo = Math.min(o.largo, h*0.2), IN = 0.045, q = v => +v.toFixed(3);
+const P = (p, d) => q(p.x + p.nx*d) + ' ' + q(s*(p.y + p.ny*d));
+const fuori = punti.map(p => P(p, IN)), dentro = punti.map((p, i) => P(p, IN + largo*(0.35 + 0.65*Math.sin(Math.PI*i/N)))).reverse();
+return mk('path', { d: 'M' + fuori.concat(dentro).join(' L') + ' Z', fill: av ? '#f4f1d8' : '#c62828', stroke: 'rgba(0,0,0,.4)', 'stroke-width': 0.018, 'stroke-linejoin': 'round', class: 'luce' }, g);
+}
+function fariEFanali(g, xF, xB, h, rF, rR, tondo) {
 [-1, 1].forEach(s => {
-mk('path', { d: `M${q(xF - 0.05)} ${q(s*h*0.52)} Q${q(xF - 0.02)} ${q(s*h*0.78)} ${q(xF - 0.22)} ${q(s*h*0.9)} L${q(xF - 0.3)} ${q(s*h*0.78)} Q${q(xF - 0.16)} ${q(s*h*0.66)} ${q(xF - 0.12)} ${q(s*h*0.52)} Z`,
-fill: '#f4f1d8', stroke: 'rgba(0,0,0,.4)', 'stroke-width': 0.018 }, g);
-mk('path', { d: `M${q(xB + 0.04)} ${q(s*h*0.5)} Q${q(xB + 0.03)} ${q(s*h*0.8)} ${q(xB + 0.2)} ${q(s*h*0.92)} L${q(xB + 0.26)} ${q(s*h*0.8)} Q${q(xB + 0.12)} ${q(s*h*0.7)} ${q(xB + 0.1)} ${q(s*h*0.5)} Z`,
-fill: '#c62828', stroke: 'rgba(0,0,0,.4)', 'stroke-width': 0.018 }, g);
+luceAngolo(g, xF, 1, s, h, rF, { da: 0.42, lung: h*0.5, largo: 0.15, tondo });
+luceAngolo(g, xB, -1, s, h, rR, { da: 0.42, lung: h*0.46, largo: 0.12, tondo });
 });
 }
 function cabinaPesante(tg, x0, x1, hw, col) {
@@ -137,7 +162,7 @@ mk('rect', { x: q(x0 + 0.14), y: q(-hw*0.62), width: q(Math.max(0.12, (xg - x0)*
 [-1, 1].forEach(s => {
 mk('line', { x1: q(xg + 0.05), y1: q(s*hw), x2: q(xg - 0.02), y2: q(s*(hw + 0.26)), stroke: '#222', 'stroke-width': 0.04 }, tg);
 mk('rect', { x: q(xg - 0.12), y: q(s > 0 ? hw + 0.18 : -hw - 0.3), width: 0.2, height: 0.12, rx: 0.03, fill: '#1c1c1c' }, tg);
-mk('rect', { x: q(x1 - 0.12), y: q(s > 0 ? hw*0.55 : -hw*0.85), width: 0.1, height: q(hw*0.3), rx: 0.03, fill: '#f4f1d8', stroke: 'rgba(0,0,0,.4)', 'stroke-width': 0.015 }, tg);
+luceAngolo(tg, x1, 1, s, hw, Math.min(0.42, hw*0.32), { da: 0.5, lung: hw*0.42, largo: 0.11 });
 });
 }
 const PROFILI = {
@@ -195,7 +220,7 @@ return d + 'Z';
 const scocca = (pts, fill) => lucido(mk('path', { d: Ptondo(pts, Math.min(0.32, W*0.14), true), fill: fill || col, stroke: '#0b0b0b', 'stroke-width': 0.05, 'stroke-linejoin': 'round' }, g), r > 0 ? 'vLatoP' : 'vLatoN');
 const vetro = pts => lucido(mk('path', { d: Ptondo(pts, 0.08), fill: VETRO, stroke: 'rgba(0,0,0,.45)', 'stroke-width': 0.02, 'stroke-linejoin': 'round' }, g), 'vVetro');
 const riga = (x1, z1, x2, z2, w) => mk('line', { x1: X(x1), y1: Y(z1), x2: X(x2), y2: Y(z2), stroke: 'rgba(0,0,0,.4)', 'stroke-width': w || 0.03 }, g);
-const luce = (fx, z0, z1, c) => mk('rect', { x: Math.min(fx*hl, fx*hl + (fx > 0 ? -0.14 : 0.14)), y: Math.min(+Y(z0), +Y(z1)), width: 0.14, height: Math.abs(+Y(z1) - +Y(z0)), rx: 0.03, fill: c }, g);
+const luce = (fx, z0, z1, c, dx) => mk('rect', { x: fx > 0 ? fx*hl - 0.045 - 0.13 - (dx || 0) : fx*hl + 0.045 + (dx || 0), y: Math.min(+Y(z0), +Y(z1)), width: 0.13, height: Math.abs(+Y(z1) - +Y(z0)), rx: 0.03, fill: c }, g);
 const ruota = (fx, rr) => {
 const cx = fx * hl, cy = +Y(rr / W);
 mk('circle', { cx, cy, r: rr, fill: TYRE }, g);
@@ -320,7 +345,7 @@ if (e.catId === 'cisterna') {
 const ht = Math.abs(+Y(.96) - +Y(.24));
 lucido(mk('path', { d: Ptondo([[-1, .24], [-1, .96], [x0 - .04, .96], [x0 - .04, .24]], ht * 0.45, true), fill: '#c9ced5', stroke: '#0b0b0b', 'stroke-width': 0.05 }, g), r > 0 ? 'vLatoP' : 'vLatoN');
 for (let x = -.7; x < x0 - .2; x += .3) riga(x, .26, x, .94, 0.04);
-mk('rect', { x: +X(-1) + 0.05, y: Math.min(+Y(.4), +Y(.6)), width: 0.1, height: W * 0.2, fill: '#f08a00' }, g);
+mk('rect', { x: +X(-1) + 0.06, y: Math.min(+Y(.5), +Y(.7)), width: 0.1, height: W * 0.2, fill: '#f08a00' }, g);
 } else if (alto > .3) {
 const xe = kind === 'roadtrain' ? -.1 : -1;
 scocca([[xe, .22], [xe, alto], [x0 - .04, alto], [x0 - .04, .22]], e.catId === 'vvf' ? col : cassone);
@@ -344,7 +369,7 @@ for (let x = -.9; x < xe - .05; x += .12) riga(x, .24, x, agri ? .6 : .98, 0.02)
 if (kind !== 'artic') mk('line', { x1: X(xe), y1: Y(.25), x2: X(xe + (kind === 'trailer' ? .1 : .06)), y2: Y(.25), stroke: '#0b0b0b', 'stroke-width': 0.08 }, g);
 luce(-1, .26, .36, TAIL);
 if (agri) ruota(-.15, Math.min(W*0.26, L*0.1)); else [-.86, -.74, -.62].forEach(x => ruota(x, rr));
-} else luce(-1, .26, .36, TAIL);
+} else luce(-1, .26, .36, TAIL, e.catId === 'cisterna' ? W*0.13 : 0);
 if (kind === 'truck') { ruota(-.3, rr); ruota(-.62, rr); }
 if (kind === 'artic') ruota(.55, rr);
 if (kind === 'roadtrain') { ruota(.25, rr); ruota(-.32, rr); }
@@ -357,14 +382,12 @@ const sg = SAGOME[FORMA_AUTO[e.catId] || 'auto'] || SAGOME.auto, furgone = kind 
 const rF = furgone ? Math.min(W*0.4, 0.75) : Math.min(W*0.55, W*sg.r*1.9), rR = furgone ? 0.14 : Math.min(W*0.45, W*sg.r*1.5);
 lucido(mk('path', { d: sagoma(-hl, hl, hw, rF, rR), fill: col, stroke: '#0b0b0b', 'stroke-width': 0.05, 'stroke-linejoin': 'round' }, g));
 mk('path', { d: sagoma(-hl + 0.1, hl - 0.1, hw - 0.1, rF*0.8, rR*0.8), fill: '#3b3f45' }, g);
+fariEFanali(g, hl, -hl, hw, rF, rR);
 } else {
 lucido(mk('rect', { x: -hl, y: -hw, width: L, height: W, rx: lungo ? 0.2 : Math.min(0.5, W*0.26), fill: col, stroke: '#0b0b0b', 'stroke-width': 0.05 }, g));
 mk('rect', { x: -hl + 0.1, y: -hw + 0.1, width: L - 0.2, height: W - 0.2, rx: lungo ? 0.12 : Math.min(0.4, W*0.22), fill: '#3b3f45' }, g);
+const rx = lungo ? 0.2 : Math.min(0.5, W*0.26); fariEFanali(g, hl, -hl, hw, rx, rx, true);
 }
-[-1, 1].forEach(s => {
-mk('rect', { x: hl - 0.12, y: s > 0 ? hw - W*0.24 : -hw + W*0.06, width: 0.1, height: W*0.18, rx: 0.03, fill: LIGHT }, g);
-mk('rect', { x: -hl + 0.02, y: s > 0 ? hw - W*0.24 : -hw + W*0.06, width: 0.1, height: W*0.18, rx: 0.03, fill: TAIL }, g);
-});
 const pneumatico = (px, py, wl, ww) => {
 mk('rect', { x: px - wl/2, y: py - ww/2, width: wl, height: ww, rx: ww*0.3, fill: TYRE }, g);
 for (let t = -wl/2 + wl*0.14; t < wl/2; t += wl*0.2) mk('line', { x1: px + t, y1: py - ww*0.4, x2: px + t, y2: py + ww*0.4, stroke: '#3a3a3a', 'stroke-width': 0.03 }, g);
@@ -496,10 +519,10 @@ if (sterza && sterzo) r.setAttribute('transform', `rotate(${sterzo} ${px} ${py})
 }
 function shellp(d, fill) { mk('path', { d, fill }, g); }
 function lightsFB() {
-mk('rect', { x: hl-0.14, y: -hw*0.66, width: 0.13, height: W*0.2, rx: 0.04, fill: LIGHT }, g);
-mk('rect', { x: hl-0.14, y:  hw*0.46, width: 0.13, height: W*0.2, rx: 0.04, fill: LIGHT }, g);
-mk('rect', { x: -hl+0.02, y: -hw*0.66, width: 0.11, height: W*0.2, rx: 0.03, fill: TAIL }, g);
-mk('rect', { x: -hl+0.02, y:  hw*0.46, width: 0.11, height: W*0.2, rx: 0.03, fill: TAIL }, g);
+mk('rect', { x: hl-0.2, y: -hw*0.66, width: 0.13, height: W*0.2, rx: 0.04, fill: LIGHT }, g);
+mk('rect', { x: hl-0.2, y:  hw*0.26, width: 0.13, height: W*0.2, rx: 0.04, fill: LIGHT }, g);
+mk('rect', { x: -hl+0.06, y: -hw*0.66, width: 0.11, height: W*0.2, rx: 0.03, fill: TAIL }, g);
+mk('rect', { x: -hl+0.06, y:  hw*0.26, width: 0.11, height: W*0.2, rx: 0.03, fill: TAIL }, g);
 }
 function mirrors(x) {
 mk('rect', { x: x, y: -(hw+0.07), width: 0.16, height: 0.1, rx: 0.03, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.02 }, g);
@@ -507,13 +530,17 @@ mk('rect', { x: x, y:  hw-0.03, width: 0.16, height: 0.1, rx: 0.03, fill: col, s
 }
 const sterzante = cx => sterzo ? mk('g', { transform: `rotate(${sterzo} ${cx} 0)` }, g) : g;
 if (kind === 'bike') {
-mk('rect', { x: -hl, y: -0.05, width: 0.60, height: 0.10, rx: 0.03, fill: '#222' }, g);
-mk('line', { x1: -hl+0.5, y1: 0, x2: hl-0.44, y2: 0, stroke: col, 'stroke-width': 0.07, 'stroke-linecap': 'round' }, g);
-const st = sterzante(hl-0.5);
-mk('rect', { x: hl-0.60, y: -0.05, width: 0.60, height: 0.10, rx: 0.03, fill: '#222' }, st);
-mk('line', { x1: hl-0.5, y1: -hw*0.9, x2: hl-0.5, y2: hw*0.9, stroke: '#222', 'stroke-width': 0.06, 'stroke-linecap': 'round' }, st);
-mk('rect', { x: -hl+0.52, y: -W*0.24, width: L*0.16, height: W*0.48, rx: 0.05, fill: '#1a1a1a' }, g);
-mk('circle', { cx: 0, cy: 0, r: W*0.14, fill: '#333' }, g);
+mk('rect', { x: -hl, y: -0.035, width: 0.60, height: 0.07, rx: 0.03, fill: '#18191b' }, g);
+mk('line', { x1: -hl+0.34, y1: 0, x2: hl-0.44, y2: 0, stroke: col, 'stroke-width': 0.07, 'stroke-linecap': 'round' }, g);
+const st = sterzante(hl-0.5), pd = Math.min(0.22, hw*0.75);
+mk('rect', { x: hl-0.60, y: -0.035, width: 0.60, height: 0.07, rx: 0.03, fill: '#18191b' }, st);
+mk('path', { d: `M-0.02 ${n3(-pd)} V${n3(pd)}`, stroke: '#555', 'stroke-width': 0.035, fill: 'none' }, g);
+mk('rect', { x: -0.02, y: n3(-pd - 0.04), width: 0.12, height: 0.08, rx: 0.02, fill: '#222' }, g);
+mk('rect', { x: -0.14, y: n3(pd - 0.04), width: 0.12, height: 0.08, rx: 0.02, fill: '#222' }, g);
+mk('path', { d: `M${n3(hl-0.5)} ${n3(-hw*0.92)} Q${n3(hl-0.34)} ${n3(-hw*0.7)} ${n3(hl-0.4)} 0 Q${n3(hl-0.34)} ${n3(hw*0.7)} ${n3(hl-0.5)} ${n3(hw*0.92)}`, fill: 'none', stroke: '#2b2d30', 'stroke-width': 0.045 }, st);
+[-1, 1].forEach(s => mk('line', { x1: n3(hl-0.6), y1: n3(s*hw*0.95), x2: n3(hl-0.47), y2: n3(s*hw*0.91), stroke: '#111', 'stroke-width': 0.065, 'stroke-linecap': 'round' }, st));
+const xs = -hl + 0.38;
+mk('path', { d: `M${n3(xs)} -0.1 Q${n3(xs-0.05)} 0 ${n3(xs)} 0.1 Q${n3(xs+0.12)} 0.09 ${n3(xs+0.3)} 0.03 V-0.03 Q${n3(xs+0.12)} -0.09 ${n3(xs)} -0.1 Z`, fill: '#1a1a1a' }, g);
 if (e.catId === 'cargobike') {
 mk('rect', { x: hl - 0.62 - L*0.3, y: -hw*0.92, width: L*0.3, height: W*0.92, rx: 0.06, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.03 }, g);
 mk('rect', { x: hl - 0.62 - L*0.3 + 0.06, y: -hw*0.92 + 0.06, width: L*0.3 - 0.12, height: W*0.92 - 0.12, rx: 0.04, fill: 'rgba(0,0,0,.25)' }, g);
@@ -522,11 +549,15 @@ return;
 }
 if (kind === 'monopattino') {
 mk('rect', { x: -hl, y: -0.045, width: 0.24, height: 0.09, rx: 0.03, fill: '#111' }, g);
-lucido(mk('rect', { x: -hl+0.18, y: -W*0.34, width: L-0.36, height: W*0.68, rx: 0.06, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.03 }, g));
-const st = sterzante(hl-0.12);
+const pw = Math.min(0.11, W*0.25), pa = -hl + 0.17, pb = hl - 0.24;
+mk('path', { d: `M${n3(pa)} ${n3(-pw*0.7)} Q${n3(pa)} ${n3(-pw)} ${n3(pa+0.05)} ${n3(-pw)} H${n3(pb-0.16)} L${n3(pb)} -0.035 V0.035 L${n3(pb-0.16)} ${n3(pw)} H${n3(pa+0.05)} Q${n3(pa)} ${n3(pw)} ${n3(pa)} ${n3(pw*0.7)} Z`, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.025, 'stroke-linejoin': 'round' }, g);
+mk('path', { d: [-0.5, 0, 0.5].map(f => `M${n3(pa+0.12)} ${n3(pw*f)} H${n3(pb-0.22)}`).join(''), stroke: '#0b0b0b', 'stroke-width': 0.018, opacity: 0.7, fill: 'none' }, g);
+const st = sterzante(hl-0.12), mx = hl - 0.105;
 mk('rect', { x: hl-0.24, y: -0.045, width: 0.24, height: 0.09, rx: 0.03, fill: '#111' }, st);
-mk('circle', { cx: hl-0.12, cy: 0, r: W*0.13, fill: '#333' }, st);
-mk('rect', { x: hl-0.15, y: -hw*0.95, width: 0.09, height: hw*1.9, rx: 0.04, fill: '#222' }, st);
+mk('line', { x1: mx, y1: -hw*0.9, x2: mx, y2: hw*0.9, stroke: '#222', 'stroke-width': 0.05 }, st);
+[-1, 1].forEach(s => mk('line', { x1: mx, y1: n3(s*hw*0.55), x2: mx, y2: n3(s*(hw*0.95 - 0.04)), stroke: '#000', 'stroke-width': 0.085, 'stroke-linecap': 'round' }, st));
+mk('circle', { cx: hl-0.12, cy: 0, r: 0.05, fill: '#666', stroke: '#000', 'stroke-width': 0.015 }, st);
+mk('circle', { cx: hl-0.045, cy: 0, r: 0.025, fill: LIGHT }, st);
 return;
 }
 if (kind === 'moto') {
@@ -654,9 +685,15 @@ if (kind === 'ape') {
 const ww = W*0.22;
 wheel(hl-0.3, 0, 0.34, ww*0.9, true);
 wheel(-hl+0.35, -hw+ww*0.5, 0.34, ww); wheel(-hl+0.35, hw-ww*0.5, 0.34, ww);
-lucido(mk('rect', { x: -hl, y: -hw, width: L, height: W, rx: 0.16, fill: '#c9b87f', stroke: '#0b0b0b', 'stroke-width': 0.04 }, g));
-lucido(mk('rect', { x: hl-L*0.42, y: -hw, width: L*0.42, height: W, rx: 0.16, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.04 }, g));
-shellp(`M${hl-L*0.34} ${-hw*0.7} L${hl-0.12} ${-hw*0.5} L${hl-0.12} ${hw*0.5} L${hl-L*0.34} ${hw*0.7} Z`, GLASS);
+const cx = -hl + L*0.58, yq = f => n3(hw*f);
+lucido(mk('rect', { x: -hl, y: -hw, width: L*0.58, height: W, rx: 0.05, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.04 }, g));
+mk('rect', { x: -hl + 0.07, y: -hw + 0.07, width: L*0.58 - 0.14, height: W - 0.14, rx: 0.03, fill: '#9a9d94', stroke: 'rgba(0,0,0,.5)', 'stroke-width': 0.02 }, g);
+for (let y = -hw + 0.2; y < hw - 0.1; y += 0.16) mk('line', { x1: -hl + 0.1, y1: n3(y), x2: cx - 0.1, y2: n3(y), stroke: '#6c7068', 'stroke-width': 0.025 }, g);
+lucido(mk('path', { d: `M${n3(cx + 0.02)} ${-hw} L${n3(hl*0.5)} ${-hw} C${n3(hl*0.84)} ${yq(-0.95)} ${hl} ${yq(-0.52)} ${hl} 0 C${hl} ${yq(0.52)} ${n3(hl*0.84)} ${yq(0.95)} ${n3(hl*0.5)} ${hw} L${n3(cx + 0.02)} ${hw} Z`,
+fill: col, stroke: '#0b0b0b', 'stroke-width': 0.045, 'stroke-linejoin': 'round' }, g));
+shellp(`M${n3(hl*0.48)} ${yq(-0.8)} C${n3(hl*0.7)} ${yq(-0.74)} ${n3(hl*0.82)} ${yq(-0.4)} ${n3(hl*0.82)} 0 C${n3(hl*0.82)} ${yq(0.4)} ${n3(hl*0.7)} ${yq(0.74)} ${n3(hl*0.48)} ${yq(0.8)} Q${n3(hl*0.6)} 0 ${n3(hl*0.48)} ${yq(-0.8)} Z`, GLASS);
+mk('ellipse', { cx: n3(hl*0.93), cy: 0, rx: 0.035, ry: 0.09, fill: LIGHT, stroke: '#333', 'stroke-width': 0.012 }, g);
+[-0.88, 0.88].forEach(s => mk('rect', { x: -hl + 0.025, y: n3(hw*s - 0.08), width: 0.05, height: 0.16, fill: TAIL }, g));
 return;
 }
 if (kind === 'tract') {
@@ -665,11 +702,17 @@ wheel(-hl*0.45, -(hw - W*0.15), L*0.30, W*0.34);
 wheel(-hl*0.45,  (hw - W*0.15), L*0.30, W*0.34);
 wheel(hl*0.66, -(hw*0.6), L*0.14, W*0.16, true);
 wheel(hl*0.66,  (hw*0.6), L*0.14, W*0.16, true);
-lucido(mk('rect', { x: -hl*0.7, y: -bw, width: L*0.62, height: bw*2, rx: 0.12, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.05 }, g));
-lucido(mk('rect', { x: hl*0.12, y: -bw*0.7, width: hl*0.72, height: bw*1.4, rx: 0.12, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.04 }, g));
-mk('rect', { x: -hl*0.66, y: -bw*0.94, width: L*0.34, height: bw*1.88, rx: 0.12, fill: ROOFL, stroke: 'rgba(0,0,0,.3)', 'stroke-width': 0.03 }, g);
-mk('rect', { x: -hl*0.58, y: -bw*0.72, width: L*0.2, height: bw*1.44, rx: 0.08, fill: GLASS }, g);
-mk('circle', { cx: hl*0.2, cy: -bw*0.9, r: Math.min(0.09, W*0.06), fill: '#1a1a1a' }, g);
+let ts = ''; [-1, 1].forEach(s => { const cy = s*(hw - W*0.15), a = W*0.14; for (let x = -hl*0.45 - L*0.13; x < -hl*0.45 + L*0.12; x += 0.17) ts += `M${n3(x)} ${n3(cy - a)} L${n3(x + 0.08)} ${n3(cy)} L${n3(x)} ${n3(cy + a)}`; });
+mk('path', { d: ts, fill: 'none', stroke: '#6a6f75', 'stroke-width': 0.045 }, g);
+mk('line', { x1: hl*0.66, y1: -hw*0.55, x2: hl*0.66, y2: hw*0.55, stroke: '#2b2e33', 'stroke-width': 0.12 }, g);
+const cw = W*0.15;
+lucido(mk('path', { d: `M${n3(-hl*0.1)} ${n3(-cw)} L${n3(hl*0.86)} ${n3(-cw*0.86)} Q${hl} ${n3(-cw*0.75)} ${hl} 0 Q${hl} ${n3(cw*0.75)} ${n3(hl*0.86)} ${n3(cw*0.86)} L${n3(-hl*0.1)} ${n3(cw)} Z`, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.05 }, g));
+mk('path', { d: [0.3, 0.42, 0.54].map(f => [-1, 1].map(s => `M${n3(hl*f)} ${n3(s*cw*0.4)} V${n3(s*cw*0.78)}`).join('')).join(''), stroke: '#111', 'stroke-width': 0.05, fill: 'none' }, g);
+[-1, 1].forEach(s => mk('rect', { x: n3(hl*0.9), y: n3(s*cw*0.5 - 0.06), width: 0.09, height: 0.12, rx: 0.03, fill: LIGHT }, g));
+[-1, 1].forEach(s => mk('path', { d: `M${n3(-hl*0.88)} ${n3(s*hw*0.62)} Q${n3(-hl*0.5)} ${n3(s*hw*0.76)} ${n3(-hl*0.12)} ${n3(s*hw*0.6)} V${n3(s*hw*0.36)} H${n3(-hl*0.88)} Z`, fill: col, stroke: '#0b0b0b', 'stroke-width': 0.04 }, g));
+mk('rect', { x: n3(-hl*0.84), y: n3(-hw*0.46), width: n3(L*0.39), height: n3(W*0.46), rx: 0.12, fill: GLASS, stroke: '#0b0b0b', 'stroke-width': 0.05 }, g);
+lucido(mk('rect', { x: n3(-hl*0.75), y: n3(-hw*0.35), width: n3(L*0.27), height: n3(W*0.35), rx: 0.1, fill: col, stroke: 'rgba(0,0,0,.5)', 'stroke-width': 0.03 }, g));
+mk('circle', { cx: hl*0.2, cy: n3(-cw*1.25), r: Math.min(0.08, W*0.05), fill: '#1a1a1a' }, g);
 return;
 }
 const ww = W*0.20, wl = L*0.15, off = hw - ww*0.16;
@@ -725,7 +768,7 @@ mk('rect', { x: bx + 0.2, y: -hw*0.2, width: bw - 0.4, height: hw*0.26, rx: 0.1,
 for (let x = bx + bw*0.2; x < bx + bw - 0.2; x += bw*0.2) mk('line', { x1: x, y1: -hw*0.92, x2: x, y2: hw*0.92, stroke: 'rgba(0,0,0,.25)', 'stroke-width': 0.05 }, g);
 mk('line', { x1: bx + 0.4, y1: hw*0.5, x2: bx + bw - 0.4, y2: hw*0.5, stroke: '#6d737a', 'stroke-width': 0.1, 'stroke-dasharray': '0.18 0.1' }, g);
 [0.25, 0.5, 0.75].forEach(f => mk('circle', { cx: bx + bw*f, cy: 0, r: W*0.08, fill: '#9aa0a8', stroke: '#555', 'stroke-width': 0.03 }, g));
-mk('rect', { x: -hl + 0.02, y: -hw*0.34, width: 0.1, height: hw*0.68, fill: '#f08a00', stroke: '#111', 'stroke-width': 0.02 }, g);
+mk('rect', { x: -hl + 0.13, y: -hw*0.34, width: 0.1, height: hw*0.68, fill: '#f08a00', stroke: '#111', 'stroke-width': 0.02 }, g);
 } else if (cat === 'vvf') {
 B(bx, -hw, bw, W, col, 0.08);
 for (let x = bx + bw*0.25; x < bx + bw - 0.1; x += bw*0.25) mk('line', { x1: x, y1: -hw + 0.06, x2: x, y2: hw - 0.06, stroke: 'rgba(0,0,0,.25)', 'stroke-width': 0.03 }, g);
@@ -746,8 +789,8 @@ B(bx, -hw, bw, W, '#9aa3ab', 0.04);
 for (let y = -hw + 0.3; y < hw - 0.2; y += 0.35) mk('line', { x1: bx + 0.1, y1: y, x2: bx + bw - 0.1, y2: y, stroke: 'rgba(0,0,0,.18)', 'stroke-width': 0.03 }, g);
 mk('line', { x1: bx + 0.06, y1: -hw + 0.06, x2: bx + bw - 0.06, y2: -hw + 0.06, stroke: '#f2b400', 'stroke-width': 0.08 }, g);
 mk('line', { x1: bx + 0.06, y1: hw - 0.06, x2: bx + bw - 0.06, y2: hw - 0.06, stroke: '#f2b400', 'stroke-width': 0.08 }, g);
-mk('line', { x1: bx + bw*0.45, y1: 0, x2: -hl - 0.05, y2: 0, stroke: '#333', 'stroke-width': W*0.12, 'stroke-linecap': 'round' }, g);
-mk('circle', { cx: -hl + 0.05, cy: 0, r: W*0.08, fill: 'none', stroke: '#111', 'stroke-width': 0.05 }, g);
+mk('line', { x1: bx + bw*0.45, y1: 0, x2: -hl + 0.42, y2: 0, stroke: '#333', 'stroke-width': W*0.12, 'stroke-linecap': 'round' }, g);
+mk('circle', { cx: -hl + W*0.08 + 0.06, cy: 0, r: W*0.08, fill: 'none', stroke: '#111', 'stroke-width': 0.05 }, g);
 lampeggianti(hl - cab + 0.25, -hw*0.7, hw*0.7, 0.22);
 } else {
 B(bx, -hw, bw, W, '#dcd7c9', 0.06);
@@ -779,9 +822,9 @@ if (dietro) mk('rect', { x: q(x0 + 0.06), y: q(-hw*0.6), width: 0.16, height: q(
 if (davanti) [-1, 1].forEach(s => {
 mk('path', { d: `M${q(x1 - 0.5)} ${q(s*hw)} Q${q(x1 - 0.2)} ${q(s*(hw + 0.3))} ${q(x1 + 0.08)} ${q(s*(hw + 0.22))}`, fill: 'none', stroke: '#222', 'stroke-width': 0.04 }, tg);
 mk('rect', { x: q(x1 + 0.02), y: q(s > 0 ? hw + 0.1 : -hw - 0.3), width: 0.1, height: 0.2, rx: 0.03, fill: '#1c1c1c' }, tg);
-mk('rect', { x: q(x1 - 0.12), y: q(s > 0 ? hw*0.55 : -hw*0.85), width: 0.1, height: q(hw*0.3), rx: 0.03, fill: '#f4f1d8', stroke: 'rgba(0,0,0,.4)', 'stroke-width': 0.015 }, tg);
+luceAngolo(tg, x1, 1, s, hw, 0.6, { da: 0.45, lung: hw*0.42, largo: 0.12 });
 });
-if (dietro) [-1, 1].forEach(s => mk('rect', { x: q(x0 + 0.02), y: q(s > 0 ? hw*0.6 : -hw*0.9), width: 0.1, height: q(hw*0.3), rx: 0.03, fill: '#c62828' }, tg));
+if (dietro) [-1, 1].forEach(s => luceAngolo(tg, x0, -1, s, hw, 0.4, { da: 0.45, lung: hw*0.4, largo: 0.1 }));
 mk('path', { d, fill: 'none', stroke: '#0b0b0b', 'stroke-width': 0.05, 'stroke-linejoin': 'round' }, tg);
 };
 if (e.catId === 'tram') {
@@ -800,18 +843,19 @@ return;
 if (e.catId === 'autosnodato') {
 const px = hl - L*0.58;
 const wwB = W*0.16;
-wheel(-hl*0.62, -off, wl, wwB); wheel(-hl*0.62, off, wl, wwB);
+const wb = Math.min(wl, 1.1);
+wheel(-hl*0.62, -off, wb, wwB); wheel(-hl*0.62, off, wb, wwB);
 cassaBus(g, -hl, px - 0.35, false, true);
 mk('rect', { x: px - 0.4, y: -hw*0.92, width: 0.8, height: W*0.92, fill: '#2b2b2b' }, g);
 for (let x = px - 0.35; x < px + 0.4; x += 0.12) mk('line', { x1: x, y1: -hw*0.9, x2: x, y2: hw*0.9, stroke: '#666', 'stroke-width': 0.03 }, g);
-wheel(hl*0.7, -off, wl, wwB, true, gAnt); wheel(hl*0.7, off, wl, wwB, true, gAnt); wheel(px + 1.4, -off, wl, wwB, false, gAnt); wheel(px + 1.4, off, wl, wwB, false, gAnt);
+wheel(hl*0.7, -off, wb, wwB, true, gAnt); wheel(hl*0.7, off, wb, wwB, true, gAnt); wheel(px + 1.4, -off, wb, wwB, false, gAnt); wheel(px + 1.4, off, wb, wwB, false, gAnt);
 cassaBus(gAnt, px + 0.35, hl, true, false);
 if (gAnt !== g) g.appendChild(gAnt);
 return;
 }
-const wwB = W*0.16;
-wheel(hl*0.7, -off, wl, wwB, true); wheel(hl*0.7, off, wl, wwB, true);
-wheel(-hl*0.62, -off, wl, wwB); wheel(-hl*0.62, off, wl, wwB);
+const wwB = W*0.16, wb = Math.min(wl, 1.1);
+wheel(hl*0.7, -off, wb, wwB, true); wheel(hl*0.7, off, wb, wwB, true);
+wheel(-hl*0.62, -off, wb, wwB); wheel(-hl*0.62, off, wb, wwB);
 cassaBus(g, -hl, hl, true, true);
 return;
 }
@@ -842,7 +886,7 @@ mk('rect', { x: cx - cs*0.38, y: -cs*0.12, width: cs*0.76, height: cs*0.24, fill
 lampeggianti(hl - L*0.33, -hw*0.75, hw*0.75, 0.2);
 lampeggianti(-hl + 0.22, -hw*0.75, hw*0.75, 0.14);
 }
-fariEFanali(g, hl, -hl, hw);
+fariEFanali(g, hl, -hl, hw, Math.min(W*0.4, 0.75), 0.14);
 mk('path', { d: corpoV, fill: 'none', stroke: '#0b0b0b', 'stroke-width': 0.05, 'stroke-linejoin': 'round' }, g);
 return;
 }
@@ -866,7 +910,7 @@ const sx = cF - (cF - cB)*0.36, sl = (cF - cB)*0.26, sw = cW*0.7;
 mk('rect', { x: cB + 0.06, y: -cW*0.82, width: (cF - cB)*0.24, height: cW*1.64, rx: 0.08, fill: '#4a4c51' }, g);
 mk('circle', { cx: sx + sl*0.85, cy: -cW*0.12 - sw/2, r: Math.min(0.18, sw*0.4), fill: 'none', stroke: '#111', 'stroke-width': 0.05 }, g);
 mk('rect', { x: hl*sg.pB, y: -cW*0.9, width: cB - hl*sg.pB, height: cW*1.8, rx: 0.1, fill: '#1e1e20' }, g);
-shellp(`M${cF} ${-cW} L${cF + 0.14} ${-hw*0.66} L${cF + 0.14} ${hw*0.66} L${cF} ${cW} Z`, GLASS);
+lucido(mk('path', { d: `M${q(cF - 0.04)} ${q(-cW)} L${q(xF - 0.04)} ${q(-hw*0.62)} Q${q(xF + 0.03)} 0 ${q(xF - 0.04)} ${q(hw*0.62)} L${q(cF - 0.04)} ${q(cW)} Q${q(cF + 0.05)} 0 ${q(cF - 0.04)} ${q(-cW)} Z`, fill: VETRO, stroke: 'rgba(0,0,0,.55)', 'stroke-width': 0.03 }, g), 'vVetro');
 } else {
 const gwF = hw*0.62, gwM = hw*0.84, gwB = hw*0.68;
 const serra = `M${q(xF)} ${q(-gwF)} Q${q(xF + 0.06)} 0 ${q(xF)} ${q(gwF)} L${q(cF)} ${q(gwM)} L${q(cB)} ${q(gwM)} L${q(xB)} ${q(gwB)} Q${q(xB - 0.05)} 0 ${q(xB)} ${q(-gwB)} L${q(cB)} ${q(-gwM)} L${q(cF)} ${q(-gwM)} Z`;
@@ -879,7 +923,7 @@ if (!RS.bn) mk('path', { d: `M${q(cF + 0.08)} ${q(-gwM*0.55)} L${q(xF - 0.06)} $
 }
 if (sg.cassone) {
 const x0 = -hl + 0.1, x1 = hl*sg.pB - 0.08;
-mk('rect', { x: x0, y: -hw + 0.1, width: x1 - x0, height: W - 0.2, rx: 0.06, fill: 'rgba(0,0,0,.42)', stroke: 'rgba(0,0,0,.6)', 'stroke-width': 0.03 }, g);
+mk('rect', { x: x0, y: -hw + 0.1, width: x1 - x0, height: W - 0.2, rx: 0.16, fill: 'rgba(0,0,0,.42)', stroke: 'rgba(0,0,0,.6)', 'stroke-width': 0.03 }, g);
 for (let y = -hw + 0.28; y < hw - 0.2; y += 0.22) mk('line', { x1: x0 + 0.08, y1: y, x2: x1 - 0.08, y2: y, stroke: 'rgba(255,255,255,.14)', 'stroke-width': 0.04 }, g);
 }
 if (sg.barre) {
@@ -892,10 +936,10 @@ scritta(g, tx, 0, 'TAXI', Math.min(tw*0.42, th*0.3), '#222', 90);
 }
 if (e.catId === 'ffoo') {
 lampeggianti((cF + cB)/2 + 0.15, -cW*0.92, cW*0.92, 0.24);
-mk('line', { x1: -hl*0.85, y1: -hw + 0.07, x2: hl*0.85, y2: -hw + 0.07, stroke: '#d01818', 'stroke-width': 0.09 }, g);
-mk('line', { x1: -hl*0.85, y1: hw - 0.07, x2: hl*0.85, y2: hw - 0.07, stroke: '#d01818', 'stroke-width': 0.09 }, g);
+mk('line', { x1: q(-hl + rR), y1: -hw + 0.075, x2: q(hl - rF), y2: -hw + 0.075, stroke: '#d01818', 'stroke-width': 0.09 }, g);
+mk('line', { x1: q(-hl + rR), y1: hw - 0.075, x2: q(hl - rF), y2: hw - 0.075, stroke: '#d01818', 'stroke-width': 0.09 }, g);
 }
-fariEFanali(g, hl, -hl, hw);
+fariEFanali(g, hl, -hl, hw, rF, rR);
 mk('path', { d: corpo, fill: 'none', stroke: '#0b0b0b', 'stroke-width': 0.045, 'stroke-linejoin': 'round' }, g);
 }
 function drawPilota(g, e) {
@@ -1085,6 +1129,173 @@ mk('circle', { cx: k(-rt * 0.35), cy: k(yt + rt * 0.1), r: k(rt * 0.1), fill: bo
 mk('circle', { cx: k(rt * 0.35), cy: k(yt + rt * 0.1), r: k(rt * 0.1), fill: bordo }, g); }
 }
 }
+const caso = s => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+const n3 = v => +v.toFixed(3), PP = (x, y) => n3(x) + ' ' + n3(y);
+const morbido = p => { const n = p.length, m = (a, b) => PP((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+return 'M' + m(p[n - 1], p[0]) + p.map((a, i) => ' Q' + PP(a[0], a[1]) + ' ' + m(a, p[(i + 1) % n])).join('') + ' Z'; };
+const giro = (n, f) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, [rx, ry] = f(i, a); return [Math.cos(a) * rx, Math.sin(a) * ry]; });
+const tondo = (x, y, r) => `M${PP(x - r, y)} a${n3(r)} ${n3(r)} 0 1 0 ${n3(2 * r)} 0 a${n3(r)} ${n3(r)} 0 1 0 ${n3(-2 * r)} 0 Z`;
+function parallela(pts, o) {
+const P = pts.filter((p, i) => !i || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 1e-6);
+const N2 = P.slice(1).map((b, i) => { const a = P[i], l = Math.hypot(b.x - a.x, b.y - a.y); return [-(b.y - a.y) / l, (b.x - a.x) / l]; });
+return P.map((p, i) => { const a = N2[Math.max(0, i - 1)] || [0, 0], b = N2[Math.min(N2.length - 1, i)] || a;
+let x = a[0] + b[0], y = a[1] + b[1]; const k = x * x + y * y; if (k < 0.5) { x = b[0]; y = b[1]; } else { x = 2 * x / k; y = 2 * y / k; }
+return { x: p.x + x * o, y: p.y + y * o }; });
+}
+function lungoTraccia(pts, passo, f) {
+let resto = passo / 2;
+for (let i = 1; i < pts.length; i++) {
+const a = pts[i - 1], b = pts[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (l < 1e-6) continue;
+const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l; let t = resto;
+for (; t < l; t += passo) f(a.x + ux * t, a.y + uy * t, ux, uy);
+resto = t - l;
+}
+}
+function tipoTraccia(e) {
+if (e.stile === 'solco') return 'solco / abrasione';
+if (e.stile === 'accel' || (e.dashed && !e.stile && String(e.color).toLowerCase() === '#404040')) return 'traccia di accelerazione';
+return e.dashed ? 'scarrocciamento' : 'traccia di frenata';
+}
+function macchia(g, h, col, id) {
+const olio = id === 'olio' || id === 'liquidi';
+if (olio) {
+const f = k => morbido(giro(16, (i, a) => { const v = h * k * (0.8 + 0.16 * Math.sin(a * 3 + 1)); return [v * 1.25, v * 0.82]; }));
+mk('path', { d: f(1), fill: col, opacity: 0.45 }, g);
+mk('path', { d: f(0.8), fill: col, opacity: 0.95 }, g);
+mk('path', { d: `M${PP(-h * 0.55, -h * 0.12)} Q${PP(-h * 0.2, -h * 0.42)} ${PP(h * 0.3, -h * 0.3)} M${PP(-h * 0.25, h * 0.2)} Q${PP(h * 0.1, h * 0.02)} ${PP(h * 0.5, h * 0.12)}`,
+fill: 'none', stroke: '#fff', 'stroke-width': n3(h * 0.08), 'stroke-linecap': 'round', opacity: 0.6 }, g);
+return;
+}
+const c = caso(5); let gocce = '';
+mk('path', { d: morbido(giro(14, (i, a) => { const v = h * (0.5 + 0.16 * Math.abs(Math.sin(a * 1.5 + 5)) + c() * 0.1); return [v * 1.08, v * 0.9]; })), fill: col }, g);
+for (let i = 0; i < 13; i++) { const a = i / 13 * 6.283 + c() * 0.3, d = h * (0.76 + c() * 0.24); gocce += tondo(Math.cos(a) * d, Math.sin(a) * d * 0.92, h * (0.045 + c() * 0.06)); }
+mk('path', { d: gocce, fill: col }, g);
+}
+function detriti(g, r, col, id) {
+const c = caso(53), vetri = id === 'vetri'; let cubi = '';
+for (let i = 0; i < (vetri ? 60 : 40); i++) {
+const a = c() * 6.283, d = r * 0.92 * Math.pow(c(), 0.7), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9, k = r * (0.045 + c() * 0.035), t = c() * 1.57;
+cubi += [0, 1, 2, 3].map(j => (j ? 'L' : 'M') + PP(x + Math.cos(t + j * 1.571) * k * 1.4, y + Math.sin(t + j * 1.571) * k * 1.4)).join('') + 'Z';
+}
+mk('path', { d: cubi, fill: vetri ? col : '#d5ecf2', stroke: '#3f6470', 'stroke-width': n3(r * 0.018) }, g);
+if (vetri) return;
+const suo = col && String(col).toLowerCase() !== '#7a5a20' ? col : null;
+[['#c62828', -.3, -.25, 25], ['#c62828', .42, .3, -40], ['#e08a1e', .1, -.55, 70], ['#2b2d30', -.5, .32, -15], ['#2b2d30', .3, -.1, 50], ['#2b2d30', -.02, .5, 10]].forEach(([f, x, y, a]) =>
+mk('path', { transform: `translate(${n3(x * r)} ${n3(y * r)}) rotate(${a})`, fill: suo || f, stroke: '#111', 'stroke-width': n3(r * 0.022), 'stroke-linejoin': 'round',
+d: 'M' + [[-.9, -.4], [.3, -.7], [.95, .1], [.2, .55], [-.7, .4]].map(q => PP(q[0] * r * 0.21, q[1] * r * 0.21)).join('L') + 'Z' }, g));
+}
+function paraurti(g, r, col) {
+const T = (x, y) => PP(x * r, y * r);
+mk('path', { d: `M${T(-1, -.2)} Q${T(-.92, -.5)} ${T(-.55, -.52)} L${T(.5, -.56)} L${T(.62, -.4)} L${T(.74, -.5)} L${T(.98, -.3)} L${T(.82, .02)} L${T(.92, .2)} L${T(.6, .42)} L${T(-.6, .46)} Q${T(-.95, .36)} ${T(-1, -.2)} Z`,
+fill: col, stroke: '#15181c', 'stroke-width': n3(r * 0.06), 'stroke-linejoin': 'round' }, g);
+mk('path', { d: `M${T(-.8, -.34)} L${T(.42, -.42)}`, stroke: '#fff', 'stroke-opacity': 0.5, 'stroke-width': n3(r * 0.07), 'stroke-linecap': 'round' }, g);
+mk('path', { d: `M${T(-.42, -.14)} H${n3(.42 * r)} V${n3(.24 * r)} H${n3(-.42 * r)} Z`, fill: '#17191c' }, g);
+mk('path', { d: [-.04, .06, .16].map(y => `M${T(-.36, y)} H${n3(.36 * r)}`).join(''), stroke: '#8b939c', 'stroke-width': n3(r * 0.03), fill: 'none' }, g);
+mk('path', { d: `M${T(-.88, -.2)} L${T(-.56, -.24)} L${T(-.56, .06)} L${T(-.84, .08)} Z`, fill: '#f7f4dc', stroke: '#15181c', 'stroke-width': n3(r * 0.035) }, g);
+}
+function casco(g, r, col) {
+const T = (x, y) => PP(x * r, y * r), bordo = '#260907';
+mk('path', { d: `M${T(-.82, .28)} C${T(-1.02, -.7)} ${T(-.3, -.98)} ${T(.1, -.94)} C${T(.62, -.9)} ${T(.9, -.5)} ${T(.92, -.06)} L${T(.98, .5)} Q${T(.98, .78)} ${T(.7, .8)} L${T(.24, .82)} L${T(.1, .64)} L${T(-.56, .7)} Q${T(-.8, .62)} ${T(-.82, .28)} Z`,
+fill: col, stroke: bordo, 'stroke-width': n3(r * 0.07), 'stroke-linejoin': 'round' }, g);
+mk('path', { d: `M${T(.12, -.42)} L${T(.84, -.38)} L${T(.93, .16)} L${T(.3, .2)} Q${T(.02, .02)} ${T(.12, -.42)} Z`, fill: '#1f2a33', stroke: '#0e1418', 'stroke-width': n3(r * 0.05), 'stroke-linejoin': 'round' }, g);
+mk('path', { d: `M${T(.32, -.26)} L${T(.7, -.24)}`, stroke: '#cfdde8', 'stroke-width': n3(r * 0.09), 'stroke-linecap': 'round' }, g);
+mk('path', { d: `M${T(-.62, -.1)} C${T(-.56, -.5)} ${T(-.2, -.7)} ${T(.1, -.68)}`, fill: 'none', stroke: '#fff', 'stroke-width': n3(r * 0.13), 'stroke-linecap': 'round', opacity: 0.9 }, g);
+mk('path', { d: `M${T(.52, .5)} L${T(.82, .48)}`, stroke: bordo, 'stroke-width': n3(r * 0.07), 'stroke-linecap': 'round' }, g);
+}
+function targa(g, s, testo) {
+const w = s, h = s * 0.36, b = w * 0.1;
+mk('rect', { x: n3(-w / 2), y: n3(-h / 2), width: n3(w), height: n3(h), rx: n3(h * 0.12), fill: '#fff', stroke: '#111', 'stroke-width': n3(h * 0.09) }, g);
+[-w / 2 + h * 0.06, w / 2 - h * 0.06 - b].forEach(x => mk('rect', { x: n3(x), y: n3(-h * 0.44), width: n3(b), height: n3(h * 0.88), fill: '#1b3fa0' }, g));
+const v = String(testo || '').trim().toUpperCase() || 'TARGA';
+mk('text', { x: 0, y: 0, dy: '0.36em', 'text-anchor': 'middle', 'font-family': 'Arial,Helvetica,sans-serif', 'font-weight': 700, 'font-size': n3(h * 0.72),
+textLength: n3(w * 0.72), lengthAdjust: 'spacingAndGlyphs', fill: '#111', 'data-fisso': 1 }, g).textContent = v;
+}
+function pedoneInCammino(g, H, col, verso) {
+const r = H * 0.62, T = (x, y) => PP(x * r, y * r), q = mk('g', verso === 'sx' ? { transform: 'scale(-1 1)' } : {}, g);
+const arto = (d, w) => mk('path', { d, fill: 'none', stroke: col, 'stroke-width': n3(r * w), 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, q);
+arto(`M${T(.04, -.44)} L${T(-.03, .08)}`, .42);
+arto(`M${T(.02, .12)} L${T(.28, .44)} L${T(.36, .88)}`, .25);
+arto(`M${T(-.08, .12)} L${T(-.18, .5)} L${T(-.5, .84)}`, .25);
+arto(`M${T(.12, -.5)} L${T(.42, -.16)} L${T(.62, -.04)}`, .18);
+arto(`M${T(-.08, -.5)} L${T(-.42, -.2)} L${T(-.44, .1)}`, .18);
+mk('circle', { cx: n3(r * .1), cy: n3(-r * .86), r: n3(r * .22), fill: col }, q);
+}
+function buca(g, r) {
+const c = caso(31), f = (k, j) => morbido(giro(18, () => { const v = r * k * (1 - j / 2 + c() * j); return [v, v * 0.72]; }));
+mk('path', { d: [.3, 1.5, 2.5, 3.7, 4.6, 5.7].map(a => { const x = Math.cos(a) * r * .85, y = Math.sin(a) * r * .6; return `M${PP(x, y)} L${PP(x * 1.2 + r * .06, y * 1.16 - r * .04)} L${PP(x * 1.36, y * 1.38 + r * .04)}`; }).join(''),
+fill: 'none', stroke: '#3a3c3f', 'stroke-width': n3(r * 0.05), 'stroke-linecap': 'round' }, g);
+mk('path', { d: f(.95, .2), fill: '#75787c', stroke: '#3a3c3f', 'stroke-width': n3(r * 0.03) }, g);
+mk('path', { d: f(.78, .2), fill: '#45474a' }, g);
+mk('path', { d: f(.52, .2), fill: '#1c1d1f' }, g);
+let s = ''; for (let i = 0; i < 9; i++) { const a = c() * 6.283, d = r * (.35 + c() * .35); s += tondo(Math.cos(a) * d, Math.sin(a) * d * .7, r * (.025 + c() * .03)); }
+mk('path', { d: s, fill: '#b4b7bb' }, g);
+}
+function terriccio(g, r, col) {
+const c = caso(17), P = ['', '', ''];
+mk('path', { d: morbido(giro(16, () => { const v = r * (.55 + c() * .28); return [v * 1.08, v * .85]; })), fill: col, opacity: 0.35 }, g);
+for (let i = 0; i < 100; i++) { const a = c() * 6.283, d = r * Math.pow(c(), .6) * .97; P[i % 3] += tondo(Math.cos(a) * d, Math.sin(a) * d * .85, r * (.02 + c() * .035)); }
+P.forEach((d, i) => { mk('path', { d, fill: col }, g); if (i) mk('path', { d, fill: i === 1 ? '#000' : '#fff', opacity: i === 1 ? 0.35 : 0.2 }, g); });
+}
+function albero(g, r, col) {
+const c = caso(7), ch = (k, dx, dy, at) => mk('path', Object.assign({ d: morbido(giro(22, i => { const v = r * k * (i % 2 ? .9 : 1.07) * (.95 + c() * .08); return [v, v]; }).map(p => [p[0] + dx * r, p[1] + dy * r])) }, at), g);
+ch(.95, 0, 0, { fill: col, stroke: 'rgba(0,0,0,.45)', 'stroke-width': n3(r * 0.03) });
+ch(.74, -.06, -.07, { fill: '#fff', opacity: 0.16 });
+ch(.48, -.12, -.14, { fill: '#fff', opacity: 0.18 });
+mk('circle', { cx: 0, cy: 0, r: n3(r * .19), fill: '#6b4c2a', stroke: '#fff', 'stroke-width': n3(r * .05) }, g);
+mk('circle', { cx: 0, cy: 0, r: n3(r * .09), fill: 'none', stroke: '#c39a66', 'stroke-width': n3(r * .03) }, g);
+}
+function tombino(g, r, col, chiusino) {
+if (!chiusino) {
+mk('rect', { x: n3(-r), y: n3(-r * .9), width: n3(2 * r), height: n3(1.8 * r), rx: n3(r * .06), fill: '#8d9196', stroke: col, 'stroke-width': n3(r * .1) }, g);
+for (let i = 0; i < 5; i++) mk('rect', { x: n3(-r * .76), y: n3(-r * .72 + i * r * .3), width: n3(r * 1.52), height: n3(r * .17), rx: n3(r * .07), fill: '#141517' }, g);
+return;
+}
+mk('circle', { cx: 0, cy: 0, r: n3(r * .95), fill: '#8d9196', stroke: col, 'stroke-width': n3(r * .1) }, g);
+mk('circle', { cx: 0, cy: 0, r: n3(r * .76), fill: '#5a5e63', stroke: '#1f2124', 'stroke-width': n3(r * .06) }, g);
+let d = ''; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.hypot(i, j) < 2.5) d += `M${PP(i * r * .25 - r * .075, j * r * .25 - r * .075)} h${n3(r * .15)} v${n3(r * .15)} h${n3(-r * .15)} Z`;
+mk('path', { d, fill: '#c3c7cb' }, g);
+}
+const NERO = '#1b1f24';
+const FIGURE = {
+investimento: c => `<path d="M-74 -74 L74 74 M74 -74 L-74 74" stroke="#fff" stroke-width="50"/><path d="M-74 -74 L74 74 M74 -74 L-74 74" stroke="${c}" stroke-width="32"/>`,
+cono: c => `<path d="M-84 82 L-78 62 H78 L84 82 Z" fill="${c}" stroke="${NERO}" stroke-width="7"/><path d="M-56 62 L-14 -90 Q0 -98 14 -90 L56 62 Z" fill="${c}" stroke="${NERO}" stroke-width="7"/><path d="M-26 -46 L26 -46 L36 -10 L-36 -10 Z M-44 20 L44 20 L52 48 L-52 48 Z" fill="#fff"/>`,
+palo: c => `<rect x="-88" y="-88" width="176" height="176" rx="18" fill="#e3e6e9" stroke="${c}" stroke-width="16"/><g fill="${c}"><circle cx="-58" cy="-58" r="13"/><circle cx="58" cy="-58" r="13"/><circle cx="-58" cy="58" r="13"/><circle cx="58" cy="58" r="13"/><circle r="42"/></g>`,
+paracarro: c => `<path d="M-42 92 V-46 Q-42 -92 0 -92 Q42 -92 42 -46 V92 Z" fill="#f4f1e8" stroke="${NERO}" stroke-width="9"/><path d="M-42 -20 V-46 Q-42 -92 0 -92 Q42 -92 42 -46 V-20 Z" fill="${c}" stroke="${NERO}" stroke-width="9"/><path d="M-66 92 H66" stroke="${NERO}" stroke-width="11"/>`,
+dissuasore: c => `<path d="M-24 88 V-66 H24 V88 Z" fill="${c}" stroke="${NERO}" stroke-width="7"/><path d="M-24 -42 H24 V-18 H-24 Z M-24 6 H24 V30 H-24 Z" fill="#ffd21f"/><circle cy="-76" r="20" fill="${c}" stroke="${NERO}" stroke-width="7"/><path d="M-46 90 H46" stroke="${NERO}" stroke-width="13"/>`,
+cestino: c => `<path d="M-54 -44 L-42 90 H42 L54 -44 Z" fill="${c}" stroke="${NERO}" stroke-width="8"/><path d="M-22 -26 L-17 72 M0 -26 V72 M22 -26 L17 72" stroke="#fff" stroke-width="8" opacity=".85"/><path d="M-66 -52 H66" stroke="${NERO}" stroke-width="17"/><path d="M-20 -60 V-78 H20 V-60" stroke="${NERO}" stroke-width="10"/>`,
+idrante: c => `<path d="M-56 92 H56" stroke="${NERO}" stroke-width="16"/><path d="M-30 88 V-34 H30 V88 Z M-38 -34 Q-38 -76 0 -80 Q38 -76 38 -34 Z M-60 -14 H-30 V18 H-60 Z M30 -14 H60 V18 H30 Z" fill="${c}" stroke="${NERO}" stroke-width="7"/><path d="M0 -96 V-84" stroke="${NERO}" stroke-width="18"/><circle cy="10" r="19" fill="#f4f1e8" stroke="${NERO}" stroke-width="7"/>`
+};
+const ANIMALI = {
+animale: { t: [], p: ['M-44 62 C-58 20 -30 -8 0 -8 C30 -8 58 20 44 62 C36 84 16 70 0 70 C-16 70 -36 84 -44 62 Z', 'M-76 -8 a17 25 -18 1 0 34 -10 a17 25 -18 1 0 -34 10 Z', 'M-42 -52 a18 27 -6 1 0 36 -4 a18 27 -6 1 0 -36 4 Z', 'M6 -56 a18 27 6 1 0 36 4 a18 27 6 1 0 -36 -4 Z', 'M42 -18 a17 25 18 1 0 34 10 a17 25 18 1 0 -34 -10 Z'], s: () => '' },
+an_cane: { t: [], p: ['M-60 -30 C-30 -42 20 -40 42 -36 L56 -62 L62 -78 L70 -62 C82 -60 90 -52 98 -44 C98 -34 88 -32 76 -32 C70 -18 62 -6 56 2 L58 34 L60 66 L70 72 L48 72 L44 34 L36 10 C10 18 -14 16 -30 8 L-44 30 L-36 66 L-26 72 L-48 72 L-60 30 L-62 4 L-68 30 L-70 66 L-60 72 L-82 72 L-84 28 C-80 10 -78 -6 -74 -16 C-86 -24 -96 -44 -98 -62 C-90 -46 -78 -34 -60 -30 Z M36 10 L30 34 L30 66 L40 72 L18 72 L16 34 L16 14 Z'], s: () => '<circle cx="74" cy="-50" r="4" fill="#fff"/>' },
+an_gatto: { t: [['M-46 12 L-50 78', 14], ['M-30 16 L-28 78', 14], ['M32 12 L30 78', 14], ['M48 8 L52 78', 14], ['M-42 0 Q0 -16 44 -4', 44], ['M-58 -6 C-92 -16 -96 -56 -70 -84', 12]],
+p: ['M42 -38 a25 23 0 1 0 50 0 a25 23 0 1 0 -50 0 Z', 'M46 -46 L46 -80 L66 -60 Z', 'M68 -60 L88 -80 L88 -46 Z'],
+s: () => `<circle cx="76" cy="-42" r="4" fill="#fff"/><path d="M84 -32 L100 -36 M84 -29 L100 -26" stroke="${NERO}" stroke-width="3"/>` },
+an_cinghiale: { t: [['M-62 18 L-62 76', 17], ['M-42 26 L-40 76', 17], ['M14 28 L14 76', 17], ['M34 24 L36 76', 17], ['M-82 -8 Q-98 4 -92 26', 6]],
+p: ['M-84 -8 C-80 -42 -30 -52 0 -56 C30 -62 52 -50 66 -28 L98 6 L94 20 L78 20 C64 26 50 28 40 32 C0 42 -50 42 -74 28 C-84 18 -86 6 -84 -8 Z', 'M-24 -52 L-16 -70 L-6 -56 L2 -74 L12 -58 L22 -74 L32 -54 Z', 'M44 -44 L40 -74 L64 -46 Z'],
+s: () => '<circle cx="66" cy="-16" r="4" fill="#fff"/><path d="M80 16 Q90 8 84 -6" stroke="#fff" stroke-width="7"/>' },
+an_capriolo: { t: [['M-66 0 L-56 40 L-62 92', 10], ['M-50 6 L-42 44 L-46 92', 10], ['M28 4 L28 92', 10], ['M44 0 L46 92', 10], ['M-56 -8 Q-10 -20 36 -10', 38], ['M38 -14 L58 -54', 22], ['M60 -74 L54 -98', 6], ['M66 -74 L74 -98 M70 -86 L84 -92', 6]],
+p: ['M48 -72 L66 -78 L96 -58 L92 -48 L60 -48 Z', 'M54 -68 L30 -82 L44 -60 Z'], s: () => '<circle cx="70" cy="-65" r="4" fill="#fff"/><path d="M-76 -18 L-80 2" stroke="#fff" stroke-width="10"/>' },
+an_cavallo: { t: [['M-62 0 L-54 40 L-60 92', 13], ['M-44 8 L-36 42 L-40 92', 13], ['M30 6 L32 92', 13], ['M46 -2 L50 92', 13], ['M-46 -14 Q0 -4 34 -16', 46], ['M38 -22 L62 -62', 34], ['M-68 -22 C-92 -12 -92 24 -84 50', 14]],
+p: ['M50 -82 L70 -88 L99 -50 L88 -40 L64 -54 Z', 'M54 -82 L57 -99 L69 -84 Z'], s: () => `<path d="M46 -84 L24 -38" stroke="${NERO}" stroke-width="13"/><path d="M-70 -20 C-92 -12 -92 24 -84 50" stroke="${NERO}" stroke-width="12"/><circle cx="72" cy="-68" r="4" fill="#fff"/>` },
+an_bovino: { t: [['M-68 10 L-66 78', 16], ['M-46 16 L-46 78', 16], ['M20 16 L20 78', 16], ['M40 10 L42 78', 16], ['M-56 -14 L38 -14', 60], ['M-86 -30 Q-98 6 -92 34', 6], ['M66 -46 Q56 -62 66 -76', 7], ['M80 -44 Q94 -58 86 -74', 7]],
+p: ['M52 -48 L84 -48 L97 -10 L90 2 L74 2 L52 -14 Z', 'M-26 14 h22 v12 q-11 8 -22 0 Z'],
+s: () => `<g fill="${NERO}"><path d="M-70 -42 Q-40 -44 -36 -26 Q-40 -4 -62 -8 Q-80 -20 -70 -42 Z M-8 -44 H24 Q30 -20 10 -14 Q-12 -18 -8 -44 Z M-20 14 Q-8 0 4 14 Z"/><circle cx="76" cy="-32" r="4"/><circle cx="-91" cy="38" r="8"/><path d="M80 -12 L97 -10 L90 2 L76 2 Z" opacity=".35"/></g>` }
+};
+function animale(g, r, col, id, verso) {
+const A = ANIMALI[id] || ANIMALI.animale, c = /^[#a-z0-9(),.%\s]+$/i.test(String(col)) ? col : '#6b4423';
+const strato = (k, x) => A.t.map(([d, w]) => `<path d="${d}" stroke="${k}" stroke-width="${w + x}"/>`).join('') + A.p.map(d => `<path d="${d}" fill="${k}" stroke="${k}" stroke-width="${x || 0.1}"/>`).join('');
+const q = +(r / 104).toFixed(5);
+mk('g', { transform: `scale(${q}) scale(${verso === 'sx' ? -1 : 1} 1)`, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g).innerHTML = strato(NERO, 9) + strato(c, 0) + A.s();
+}
+function figura(g, nome, r, col) {
+const c = /^[#a-z0-9(),.%\s]+$/i.test(String(col)) ? col : '#333';
+mk('g', { transform: `scale(${+(r / 100).toFixed(5)})`, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g).innerHTML = FIGURE[nome](c);
+}
+function macchiaIscritta(g, rx, ry, col) {
+const c = caso(5);
+mk('path', { d: morbido(giro(14, (i, a) => { const v = 0.66 + 0.2 * Math.abs(Math.sin(a * 1.5 + 5)) + c() * 0.1; return [v * rx, v * ry]; })), fill: col, opacity: 0.9 }, g);
+}
 function drawSymbol(g, e) {
 const s = e.size || 0.6, h = s / 2, col = e.color || '#333';
 const sym = (e.sym === 'limite' && e.catId === 'zona30') ? 'zona30' : e.sym;
@@ -1097,6 +1308,7 @@ mk('path', { d: d + 'Z', fill: col, stroke: '#600', 'stroke-width': 0.03 }, g);
 mk('circle', { cx: 0, cy: 0, r: h*0.18, fill: '#fff' }, g);
 } break;
 case 'pedone': {
+if (e.verso === 'dx' || e.verso === 'sx') { pedoneInCammino(g, s, col, e.verso); break; }
 const H = s;
 mk('circle', { cx: 0, cy: -H*0.52, r: H*0.19, fill: col }, g);
 mk('rect', { x: -H*0.17, y: -H*0.30, width: H*0.34, height: H*0.40, rx: H*0.10, fill: col }, g);
@@ -1119,39 +1331,26 @@ parti('#f4f1ea', 0);
 break;
 }
 case 'persona': drawPersona(g, e); break;
-case 'blob':
-mk('path', { d: blobPath(h), fill: col, opacity: 0.85 }, g); break;
-case 'debris':
-for (let i = 0; i < 9; i++) {
-const a = i * 1.1, rr = h * (0.15 + 0.75 * ((i * 7) % 5) / 5), cx = Math.cos(a) * rr, cy = Math.sin(a) * rr, r = h * (0.11 + 0.05 * (i % 3)), t = i * 47;
-const pt = (ang, d) => `${(cx + Math.cos((ang + t) * Math.PI / 180) * r * d).toFixed(3)} ${(cy + Math.sin((ang + t) * Math.PI / 180) * r * d).toFixed(3)}`;
-mk('path', { d: `M${pt(0, 1.2)} L${pt(110, 0.7)} L${pt(200, 1)} L${pt(290, 0.6)} Z`, fill: col, stroke: 'rgba(0,0,0,.35)', 'stroke-width': h * 0.02 }, g);
-}
-break;
+case 'blob': macchia(g, h, col, e.catId); break;
+case 'debris': detriti(g, h, col, e.catId); break;
 case 'object':
 if (e.catId === 'partescocca') {
-const T = (x, y) => `${(x * h).toFixed(3)} ${(y * h).toFixed(3)}`;
-mk('path', { d: `M${T(-0.95, -0.25)} Q${T(-0.6, -0.75)} ${T(0.1, -0.7)} L${T(0.9, -0.42)} L${T(0.78, 0.1)} L${T(0.95, 0.42)} L${T(0.2, 0.62)} L${T(-0.15, 0.4)} L${T(-0.7, 0.55)} Z`,
-fill: col, stroke: '#2a2a2a', 'stroke-width': h * 0.05, 'stroke-linejoin': 'round' }, g);
-mk('path', { d: `M${T(-0.75, -0.3)} Q${T(-0.45, -0.6)} ${T(0.1, -0.55)} L${T(0.75, -0.32)}`, fill: 'none', stroke: 'rgba(255,255,255,.55)', 'stroke-width': h * 0.1, 'stroke-linecap': 'round' }, g);
-mk('path', { d: `M${T(-0.6, 0.38)} L${T(-0.15, 0.25)} L${T(0.18, 0.45)} L${T(0.78, 0.3)}`, fill: 'none', stroke: '#111', 'stroke-width': h * 0.08, 'stroke-linecap': 'round' }, g);
+paraurti(g, h, col);
 } else {
 const q = mk('g', { transform: 'rotate(20)' }, g);
 mk('rect', { x: -h * 0.7, y: -h * 0.55, width: h * 1.4, height: h * 1.1, rx: h * 0.06, fill: col, stroke: '#222', 'stroke-width': h * 0.05 }, q);
 mk('path', { d: `M${-h * 0.7} 0 L${h * 0.7} 0 M0 ${-h * 0.55} L0 ${h * 0.55}`, stroke: 'rgba(255,255,255,.6)', 'stroke-width': h * 0.1 }, q);
 }
 break;
-case 'hole':
-mk('ellipse', { cx: 0, cy: 0, rx: h, ry: h*0.7, fill: col, stroke:'#000','stroke-width':0.03 }, g);
-mk('ellipse', { cx: 0, cy: 0, rx: h*0.55, ry: h*0.4, fill: '#000', opacity:0.5 }, g);
-break;
+case 'hole': buca(g, h); break;
 case 'caposaldo':
 mk('path', { d: `M0 ${-h} L${h} 0 L0 ${h} L${-h} 0 Z`, fill: '#fff', stroke: col, 'stroke-width': 0.06 }, g);
 mk('circle', { cx: 0, cy: 0, r: h*0.18, fill: col }, g);
 break;
-case 'palo':
-mk('circle', { cx: 0, cy: 0, r: h, fill: '#fff', stroke: col, 'stroke-width': 0.06 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.35, fill: col }, g); break;
+case 'palo': case 'investimento': figura(g, sym, h, col); break;
+case 'cono': case 'paracarro': case 'dissuasore': case 'cestino': case 'idrante':
+figura(e.rot ? mk('g', { transform: `rotate(${-e.rot})` }, g) : g, sym, h, col); break;
+case 'animale': animale(g, h, col, e.catId, e.verso); break;
 case 'semaforo': {
 const st = e.stato || '', LUCI = [['rosso', '#e33', -h*0.5], ['giallo', '#fc3', 0], ['verde', '#3c6', h*0.5]];
 mk('rect', { x: -h*0.5, y: -h, width: s*0.5, height: s, rx: 0.1, fill: '#222' }, g);
@@ -1223,55 +1422,27 @@ n.setAttribute('text-anchor', 'middle'); n.setAttribute('dy', '0.35em'); n.setAt
 n.setAttribute('font-family', 'Arial,Helvetica,sans-serif'); n.setAttribute('fill', '#111'); n.textContent = e.text || '30'; pn.appendChild(n);
 break;
 }
-case 'terriccio': {
-const P = [[0,0,.2],[.42,-.18,.13],[-.38,.22,.15],[.18,.46,.11],[-.2,-.44,.12],[.6,.28,.09],[-.62,-.12,.1],[.05,-.68,.08],[-.1,.7,.08],[.7,-.5,.07],[-.55,-.6,.07],[.5,.65,.07]];
-P.forEach(p => mk('circle', { cx: p[0]*h, cy: p[1]*h, r: p[2]*h, fill: col }, g));
-break;
-}
-case 'investimento':
-mk('circle', { cx: 0, cy: 0, r: h, fill: '#fff', stroke: col, 'stroke-width': h*0.14 }, g);
-mk('line', { x1: -h*0.7, y1: -h*0.7, x2: h*0.7, y2: h*0.7, stroke: col, 'stroke-width': h*0.12 }, g);
-mk('line', { x1: h*0.7, y1: -h*0.7, x2: -h*0.7, y2: h*0.7, stroke: col, 'stroke-width': h*0.12 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.24, fill: col }, g);
-break;
+case 'terriccio': terriccio(g, h, col); break;
 case 'macchia_c':
-mk('path', { d: blobPath(h*0.82), fill: col, opacity: 0.8 }, g);
+macchiaIscritta(g, h * 0.98, h * 0.98, col);
 mk('circle', { cx: 0, cy: 0, r: h, fill: 'none', stroke: '#222', 'stroke-width': 0.035, 'stroke-dasharray': '0.12 0.07' }, g);
-mk('line', { x1: -h, y1: 0, x2: h, y2: 0, stroke: '#222', 'stroke-width': 0.025 }, g);
-mk('circle', { cx: 0, cy: 0, r: 0.04, fill: '#222' }, g);
+mk('line', { x1: -h, y1: 0, x2: h, y2: 0, stroke: '#fff', 'stroke-width': 0.045 }, g);
+mk('line', { x1: -h, y1: 0, x2: h, y2: 0, stroke: '#222', 'stroke-width': 0.02 }, g);
+mk('circle', { cx: 0, cy: 0, r: 0.045, fill: '#fff', stroke: '#222', 'stroke-width': 0.02 }, g);
 break;
 case 'macchia_r':
-mk('path', { d: blobPath(h*0.8), fill: col, opacity: 0.8, transform: 'scale(1.25 0.8)' }, g);
+macchiaIscritta(g, h * 1.1, h * 0.75, col);
 mk('rect', { x: -h*1.1, y: -h*0.75, width: h*2.2, height: h*1.5, fill: 'none', stroke: '#222', 'stroke-width': 0.035, 'stroke-dasharray': '0.12 0.07' }, g);
 [[-1.1,-.75],[1.1,-.75],[1.1,.75],[-1.1,.75]].forEach(p => mk('circle', { cx: p[0]*h, cy: p[1]*h, r: 0.045, fill: '#222' }, g));
 break;
 case 'segnale':
 mk('path', { d: `M0 ${-h} L${h} ${h} L${-h} ${h} Z`, fill: '#fff', stroke: col, 'stroke-width': 0.1 }, g); break;
-case 'albero':
-mk('circle', { cx: 0, cy: 0, r: h, fill: col, opacity: 0.85 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.6, fill: '#1f5f1f', opacity: 0.5 }, g); break;
-case 'idrante':
-mk('rect', { x: -h*0.4, y: -h*0.6, width: s*0.4, height: s*0.9, rx: 0.06, fill: col }, g);
-mk('circle', { cx: 0, cy: -h*0.6, r: h*0.25, fill: col }, g); break;
-case 'tombino':
-mk('rect', { x: -h, y: -h*0.8, width: s, height: s*0.8, fill: '#fff', stroke: col, 'stroke-width': 0.05 }, g);
-for (let i=1;i<4;i++) mk('line',{x1:-h,y1:-h*0.8+i*s*0.8/4,x2:h,y2:-h*0.8+i*s*0.8/4,stroke:col,'stroke-width':0.03},g);
-break;
+case 'albero': albero(g, h, col); break;
+case 'tombino': tombino(g, h, col, e.catId === 'chiusino'); break;
 case 'quiete':
 mk('circle', { cx: 0, cy: 0, r: h, fill: 'none', stroke: col, 'stroke-width': 0.08, 'stroke-dasharray': '0.3 0.25' }, g);
 mk('circle', { cx: 0, cy: 0, r: h*0.16, fill: col }, g);
 break;
-case 'animale': {
-const T = (x, y) => `${(x * h).toFixed(3)} ${(y * h).toFixed(3)}`, bordo = 'rgba(0,0,0,.45)', sw = h * 0.04;
-[[0.38, -1], [0.38, 1], [-0.42, -1], [-0.42, 1]].forEach(([x, sg]) =>
-mk('path', { d: `M${T(x, sg * 0.18)} L${T(x + 0.1, sg * 0.5)}`, stroke: col, 'stroke-width': h * 0.16, 'stroke-linecap': 'round' }, g));
-mk('path', { d: `M${T(-0.62, 0)} Q${T(-0.9, -0.05)} ${T(-1, 0.22)}`, fill: 'none', stroke: col, 'stroke-width': h * 0.08, 'stroke-linecap': 'round' }, g);
-mk('ellipse', { cx: -h * 0.02, cy: 0, rx: h * 0.62, ry: h * 0.32, fill: col, stroke: bordo, 'stroke-width': sw }, g);
-mk('path', { d: `M${T(0.62, -0.12)} L${T(0.66, -0.34)} L${T(0.78, -0.16)} Z M${T(0.62, 0.12)} L${T(0.66, 0.34)} L${T(0.78, 0.16)} Z`, fill: col, stroke: bordo, 'stroke-width': sw }, g);
-mk('ellipse', { cx: h * 0.74, cy: 0, rx: h * 0.2, ry: h * 0.17, fill: col, stroke: bordo, 'stroke-width': sw }, g);
-mk('ellipse', { cx: h * 0.95, cy: 0, rx: h * 0.08, ry: h * 0.09, fill: col, stroke: bordo, 'stroke-width': sw }, g);
-break;
-}
 case 'freccia_terra':
 { const l = e.size || 2, w2 = l*0.16, dir = e.dir || 'dritto';
 const head = (tx, ty, ang) => {
@@ -1316,21 +1487,10 @@ case 'telecamera':
 mk('rect', { x: -h * 0.95, y: -h * 0.45, width: h * 1.5, height: h * 0.9, rx: h * 0.15, fill: '#333' }, g);
 mk('path', { d: `M${h * 0.55} ${-h * 0.3} L${h * 1.1} ${-h * 0.62} L${h * 1.1} ${h * 0.62} L${h * 0.55} ${h * 0.3} Z`, fill: '#5a5a5a' }, g);
 mk('circle', { cx: -h * 0.5, cy: 0, r: h * 0.17, fill: '#9cd8ff' }, g); break;
-case 'casco':
-mk('path', { d: `M${-h} ${h * 0.1} a ${h} ${h} 0 0 1 ${s} 0 Z`, fill: col, stroke: '#7a1010', 'stroke-width': 0.04 }, g);
-mk('path', { d: `M${-h} ${h * 0.1} L${h} ${h * 0.1}`, stroke: '#7a1010', 'stroke-width': 0.05 }, g);
-mk('path', { d: `M${-h * 0.5} ${-h * 0.22} a ${h * 0.5} ${h * 0.5} 0 0 1 ${h} 0`, fill: 'none', stroke: '#fff', 'stroke-width': 0.05 }, g); break;
-case 'targa':
-mk('rect', { x: -h, y: -h * 0.34, width: s, height: h * 0.68, rx: h * 0.08, fill: '#fff', stroke: '#111', 'stroke-width': 0.05 }, g);
-mk('rect', { x: -h, y: -h * 0.34, width: h * 0.24, height: h * 0.68, rx: h * 0.08, fill: '#1b3fa0' }, g);
-mk('rect', { x: h * 0.76, y: -h * 0.34, width: h * 0.24, height: h * 0.68, rx: h * 0.08, fill: '#1b3fa0' }, g);
-mk('line', { x1: -h * 0.5, y1: 0, x2: h * 0.62, y2: 0, stroke: '#111', 'stroke-width': 0.07, 'stroke-dasharray': '0.1 0.09' }, g); break;
+case 'casco': casco(g, h, col); break;
+case 'targa': targa(g, s, e.text); break;
 case 'biciterra':
-mk('circle', { cx: -h * 0.55, cy: 0, r: h * 0.36, fill: 'none', stroke: col, 'stroke-width': 0.07 }, g);
-mk('circle', { cx: h * 0.55, cy: 0, r: h * 0.36, fill: 'none', stroke: col, 'stroke-width': 0.07 }, g);
-mk('path', { d: `M${-h * 0.55} 0 L${-h * 0.08} ${-h * 0.3} L${h * 0.35} 0`, fill: 'none', stroke: col, 'stroke-width': 0.06 }, g);
-mk('path', { d: `M${-h * 0.08} ${-h * 0.3} L${h * 0.2} ${-h * 0.33}`, fill: 'none', stroke: col, 'stroke-width': 0.06 }, g);
-mk('path', { d: `M${h * 0.55} 0 L${h * 0.42} ${-h * 0.33}`, fill: 'none', stroke: col, 'stroke-width': 0.06 }, g); break;
+drawTwoWheelDown(g, { kind: 'bike', posa: 'fiancosx', len: s, wid: s * 0.56, color: col }); break;
 case 'lavori': {
 const T = (x, y) => `${(x*h).toFixed(3)} ${(y*h).toFixed(3)}`;
 mk('path', { d: `M${T(0, -1)} L${T(1.06, 0.86)} L${T(-1.06, 0.86)} Z`, fill: '#d81f26', stroke: '#fff', 'stroke-width': h*0.05, 'stroke-linejoin': 'round' }, g);
@@ -1367,10 +1527,6 @@ mk('rect', { x: -h, y: -h * 0.34, width: s, height: h * 0.68, rx: h * 0.06, fill
 symText(g, t, Math.min(h * 0.36, s * 1.55 / Math.max(4, t.length)), col, e.rot);
 break;
 }
-case 'cono':
-mk('circle', { cx: 0, cy: 0, r: h, fill: col }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.6, fill: '#fff' }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.3, fill: col }, g); break;
 case 'delineatore':
 mk('rect', { x: -h*0.4, y: -h, width: h*0.8, height: h*2, rx: h*0.3, fill: '#fff', stroke: col, 'stroke-width': 0.05 }, g);
 mk('rect', { x: -h*0.4, y: -h*0.2, width: h*0.8, height: h*0.5, fill: col }, g); break;
@@ -1406,22 +1562,10 @@ mk('rect', { x: -s, y: -h*0.55, width: s*2, height: h*1.1, rx: h*0.2, fill: col,
 mk('line', { x1: -s, y1: -h*0.55, x2: s, y2: -h*0.55, stroke: '#3a2a15', 'stroke-width': 0.06 }, g);
 for (let i = 1; i < 6; i++) { const x = -s + s*2*i/6; mk('line', { x1: x, y1: -h*0.5, x2: x, y2: h*0.5, stroke: '#3a2a15', 'stroke-width': 0.02 }, g); }
 break;
-case 'cestino':
-mk('circle', { cx: 0, cy: 0, r: h, fill: col, stroke: '#1f3f1f', 'stroke-width': 0.04 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.55, fill: '#12240f', opacity: 0.6 }, g);
-break;
 case 'fioriera':
 mk('rect', { x: -h, y: -h, width: s, height: s, rx: h*0.16, fill: col, stroke: '#4a3320', 'stroke-width': 0.04 }, g);
 mk('circle', { cx: 0, cy: 0, r: h*0.62, fill: '#4da05e' }, g);
 mk('circle', { cx: -h*0.2, cy: -h*0.15, r: h*0.22, fill: '#3f8f4f' }, g);
-break;
-case 'paracarro':
-mk('circle', { cx: 0, cy: 0, r: h, fill: col, stroke: '#7a1010', 'stroke-width': 0.03 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.5, fill: '#fff' }, g);
-break;
-case 'dissuasore':
-mk('circle', { cx: 0, cy: 0, r: h, fill: '#333', stroke: '#000', 'stroke-width': 0.03 }, g);
-mk('circle', { cx: 0, cy: 0, r: h*0.45, fill: '#ffd21a' }, g);
 break;
 default:
 mk('circle', { cx: 0, cy: 0, r: h, fill: col }, g);
@@ -1917,18 +2061,32 @@ mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: e.color || '#3a3a3a',
 function drawSkid(g, e) {
 if (!e.pts || e.pts.length < 2) return;
 const w = e.width || 0.16;
-if (e.stile === 'solco') {
-const col = e.color || '#5b5b5b';
-mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: 'rgba(255,255,255,.35)', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
-for (let i = 1; i < e.pts.length; i++) {
-const a = e.pts[i-1], b = e.pts[i], L = Math.hypot(b.x - a.x, b.y - a.y); if (L < 1e-6) continue;
-const ux = (b.x - a.x)/L, uy = (b.y - a.y)/L, nx = -uy, ny = ux, o = w*0.32;
-[-o, o].forEach(d => mk('line', { x1: a.x + nx*d, y1: a.y + ny*d, x2: b.x + nx*d, y2: b.y + ny*d, stroke: col, 'stroke-width': w*0.12, 'stroke-linecap': 'round' }, g));
-for (let t = w*0.4; t < L; t += w*0.7) {
-const cx = a.x + ux*t, cy = a.y + uy*t;
-mk('line', { x1: cx - nx*w*0.45 - ux*w*0.15, y1: cy - ny*w*0.45 - uy*w*0.15, x2: cx + nx*w*0.45 + ux*w*0.15, y2: cy + ny*w*0.45 + uy*w*0.15, stroke: col, 'stroke-width': w*0.09 }, g);
+if (e.type === 'skid' && e.stile === 'solco') {
+const col = e.color || '#5b5b5b', c = caso(41); let ch = '', sc = '', i = 0;
+mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: col, 'stroke-width': n3(w * 0.62), 'stroke-linejoin': 'round' }, g);
+mk('path', { d: ptsToD(parallela(e.pts, -w * 0.07)), fill: 'none', stroke: '#f1efe8', 'stroke-width': n3(w * 0.24), 'stroke-linejoin': 'round' }, g);
+lungoTraccia(e.pts, Math.max(0.16, w * 0.9), (x, y, ux, uy) => {
+const o = (i % 2 ? 1 : -1) * w * (0.55 + c() * 0.5), k = w * (0.5 + c() * 0.6);
+const d = `M${PP(x - uy * o - ux * k, y + ux * o - uy * k)} L${PP(x - uy * o + ux * k, y + ux * o + uy * k)}`;
+if (i++ % 4 < 2) ch += d; else sc += d;
+});
+if (ch) mk('path', { d: ch, fill: 'none', stroke: '#f1efe8', 'stroke-width': n3(w * 0.13), 'stroke-linecap': 'round' }, g);
+if (sc) mk('path', { d: sc, fill: 'none', stroke: col, 'stroke-width': n3(w * 0.11), 'stroke-linecap': 'round' }, g);
+return;
 }
+const tipo = e.type === 'skid' ? tipoTraccia(e) : '';
+if (tipo === 'scarrocciamento') {
+const col = e.color || '#5a3a10', W2 = Math.max(w, 0.3); let d = '';
+mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: col, 'stroke-width': n3(W2 * 1.15), opacity: 0.25, 'stroke-linejoin': 'round' }, g);
+lungoTraccia(e.pts, W2 * 2, (x, y, ux, uy) => {
+const o = W2 * 0.54, k = W2 * 0.48; d += `M${PP(x + uy * o - ux * k, y - ux * o - uy * k)} L${PP(x - uy * o + ux * k, y + ux * o + uy * k)}`; });
+if (d) mk('path', { d, fill: 'none', stroke: col, 'stroke-width': n3(W2 * 0.42), 'stroke-linecap': 'round' }, g);
+return;
 }
+if (tipo === 'traccia di frenata') {
+const col = e.color || '#202020';
+mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: col, 'stroke-width': n3(w), opacity: 0.5, 'stroke-linejoin': 'round' }, g);
+[-0.37, 0, 0.37].forEach(o => mk('path', { d: ptsToD(o ? parallela(e.pts, w * o) : e.pts), fill: 'none', stroke: col, 'stroke-width': n3(w * 0.24), 'stroke-linejoin': 'round' }, g));
 return;
 }
 mk('path', { d: ptsToD(e.pts), fill: 'none', stroke: e.color || '#202020',
@@ -2188,6 +2346,32 @@ const at = d => { const t = -Th + d / R, sn = Math.sin(t), cs = Math.cos(t);
 return { x: R * sn, y: cy - sg * R * cs, nx: -sg * sn, ny: cs }; };
 return { S, at };
 }
+function guardrail(g, W, colore, riga, paletti) {
+const col = colore && String(colore).toLowerCase() !== '#555' && String(colore).toLowerCase() !== '#555555' ? colore : '#c9ced3', a = Math.min(0.26, W * 0.62);
+paletti(p => mk('line', Object.assign(p, { stroke: '#33363a', 'stroke-width': 0.14 }), g));
+const r = (d, stroke, w) => mk('path', { d: riga(d), fill: 'none', stroke, 'stroke-width': n3(w) }, g);
+r(0, '#33363a', a + 0.05); r(0, col, a); r(-a * 0.2, '#6b7178', a * 0.16); r(a * 0.2, '#6b7178', a * 0.16);
+}
+function cordoli(e, f) {
+const hw = e.wid / 2, k = Math.min(0.15, e.wid * 0.2);
+[['a', -1], ['b', 1]].forEach(([n, s]) => { if (!e.cordolo || e.cordolo === n) f(s * (hw - k / 2), k, s * (hw - k)); });
+}
+function margine(g, e, S, riga, fascia, tratto) {
+const hw = e.wid / 2;
+if (e.sub === 'shoulder') { mk('path', { d: fascia(-hw, hw), fill: 'url(#patCiottoli)' }, g); return; }
+if (e.sub === 'median') {
+const k = Math.min(0.15, e.wid * 0.15);
+mk('path', { d: fascia(-hw + k, hw - k), fill: 'url(#patErba)' }, g);
+[-1, 1].forEach(s => { mk('path', { d: fascia(s * (hw - k), s * hw), fill: '#a19e95' }, g);
+mk('path', { d: riga(s * (hw - k)) + riga(s * hw), fill: 'none', stroke: '#4f4d47', 'stroke-width': 0.03 }, g); });
+return;
+}
+const f = e.wid * 0.12, passo = Math.max(0.22, S / 400); let d = '';
+mk('path', { d: fascia(-f, f), fill: '#5d4f2c' }, g);
+for (let s = passo / 2, i = 0; s < S; s += passo, i++) { const l = (hw - f) * (i % 2 ? 0.45 : 0.85); d += tratto(s, -hw, -hw + l) + tratto(s, hw, hw - l); }
+mk('path', { d, fill: 'none', stroke: '#4a3f22', 'stroke-width': 0.035 }, g);
+mk('path', { d: riga(-hw) + riga(hw), fill: 'none', stroke: '#4a3f22', 'stroke-width': 0.05 }, g);
+}
 function drawBandArco(g, e) {
 const A = arcoBand(e), W = e.wid, hw = W / 2, sub = e.sub, S = A.S, n = Math.max(16, Math.ceil(S / 0.4));
 const linea = (d, a, b) => { let p = ''; const s0 = a == null ? 0 : a, s1 = b == null ? S : b, k = Math.max(2, Math.ceil((s1 - s0) / 0.4));
@@ -2197,8 +2381,7 @@ for (let i = n; i >= 0; i--) { const q = A.at(S * i / n); p += 'L' + (q.x + q.nx
 const traverso = (d, a, b, at) => { const q = A.at(d); return { x1: q.x + q.nx * a, y1: q.y + q.ny * a, x2: q.x + q.nx * b, y2: q.y + q.ny * b }; };
 const ogni = (passo, da, fn) => { for (let d = da; d <= S + 0.001; d += passo) fn(d); };
 if (sub === 'guardrail') {
-mk('path', { d: linea(0), fill: 'none', stroke: e.color || '#555', 'stroke-width': Math.min(0.18, W) }, g);
-ogni(1, 0, d => mk('line', Object.assign(traverso(d, -hw, hw), { stroke: e.color || '#555', 'stroke-width': 0.06 }), g));
+guardrail(g, W, e.color, d => linea(d), f => ogni(2, Math.min(0.4, S / 2), d => f(traverso(d, -hw, hw))));
 return;
 }
 if (sub === 'recinzione') {
@@ -2219,8 +2402,10 @@ else if (sub === 'rails') { ogni(0.6, 0.3, d => mk('line', Object.assign(travers
 [-hw + 0.25, hw - 0.25].forEach(o => mk('path', { d: linea(o), fill: 'none', stroke: '#666', 'stroke-width': 0.1 }, g)); }
 else if (sub === 'canale') { [-hw, hw].forEach(o => mk('path', { d: linea(o), fill: 'none', stroke: '#6f8f5a', 'stroke-width': 0.12 }, g));
 mk('path', { d: linea(0), fill: 'none', stroke: '#fff', 'stroke-width': 0.07, 'stroke-dasharray': '0.9 0.9', opacity: 0.75 }, g); }
-else if (sub === 'sidewalk') ogni(1, 1, d => mk('line', Object.assign(traverso(d, -hw, hw), { stroke: 'rgba(0,0,0,.12)', 'stroke-width': 0.03 }), g));
-else if (sub === 'ditch') mk('path', { d: linea(0), fill: 'none', stroke: '#7a6a40', 'stroke-width': 0.06, 'stroke-dasharray': '0.4 0.3' }, g);
+else if (sub === 'sidewalk') { ogni(1, 1, d => mk('line', Object.assign(traverso(d, -hw, hw), { stroke: 'rgba(0,0,0,.12)', 'stroke-width': 0.03 }), g));
+cordoli(e, (d, k, i) => { mk('path', { d: linea(d), fill: 'none', stroke: '#96938a', 'stroke-width': k }, g); mk('path', { d: linea(i), fill: 'none', stroke: '#5f5c55', 'stroke-width': 0.03 }, g); }); }
+else if (sub === 'ditch' || sub === 'shoulder' || sub === 'median') margine(g, e, S, d => linea(d), fascia,
+(s, a, b) => { const q = traverso(s, a, b); return `M${PP(q.x1, q.y1)} L${PP(q.x2, q.y2)}`; });
 }
 function impostaArco(e, f) {
 const max = e.len / 2 * 0.95, nf = Math.abs(+f || 0) < 0.01 ? 0 : Math.max(-max, Math.min(max, +f));
@@ -2260,8 +2445,7 @@ mk('path', { d: `M${x + W * 0.35} ${-hw * 0.75} L${x} 0 L${x + W * 0.35} ${hw * 
 return;
 }
 if (sub === 'guardrail') {
-mk('line', { x1: -hl, y1: 0, x2: hl, y2: 0, stroke: e.color || '#555', 'stroke-width': Math.min(0.18, W) }, g);
-for (let x = -hl; x <= hl; x += 1) mk('line', { x1: x, y1: -hw, x2: x, y2: hw, stroke: e.color || '#555', 'stroke-width': 0.06 }, g);
+guardrail(g, W, e.color, d => `M${-hl} ${n3(d)} H${hl}`, f => { for (let x = -hl + Math.min(0.4, L / 2); x <= hl; x += 2) f({ x1: n3(x), y1: -hw, x2: n3(x), y2: hw }); });
 return;
 }
 if (sub === 'newjersey') {
@@ -2325,8 +2509,12 @@ mk('line', { x1: -hl, y1: hw - 0.25, x2: hl, y2: hw - 0.25, stroke: '#666', 'str
 return;
 }
 mk('rect', { x: -hl, y: -hw, width: L, height: W, fill: e.color || '#cfcabb', stroke: '#9a8f74', 'stroke-width': 0.05 }, g);
-if (sub === 'sidewalk') for (let x = -hl + 1; x < hl; x += 1) mk('line', { x1: x, y1: -hw, x2: x, y2: hw, stroke: 'rgba(0,0,0,.12)', 'stroke-width': 0.03 }, g);
-if (sub === 'ditch') mk('line', { x1: -hl, y1: 0, x2: hl, y2: 0, stroke: '#7a6a40', 'stroke-width': 0.06, 'stroke-dasharray': '0.4 0.3' }, g);
+if (sub === 'sidewalk') {
+for (let x = -hl + 1; x < hl; x += 1) mk('line', { x1: x, y1: -hw, x2: x, y2: hw, stroke: 'rgba(0,0,0,.12)', 'stroke-width': 0.03 }, g);
+cordoli(e, (d, k, i) => { mk('rect', { x: -hl, y: n3(d - k / 2), width: L, height: n3(k), fill: '#96938a' }, g); mk('line', { x1: -hl, y1: n3(i), x2: hl, y2: n3(i), stroke: '#5f5c55', 'stroke-width': 0.03 }, g); });
+}
+if (sub === 'ditch' || sub === 'shoulder' || sub === 'median') margine(g, e, L, d => `M${-hl} ${n3(d)} H${hl}`, (a, b) => `M${-hl} ${n3(a)} H${hl} V${n3(b)} H${-hl} Z`,
+(s, a, b) => `M${n3(-hl + s)} ${n3(a)} V${n3(b)}`);
 }
 function anelloConIngressi(g, e, R, col, bracci) {
 const doff = 0.25, f3 = v => +v.toFixed(3), pt = p => f3(p.x) + ' ' + f3(p.y);
@@ -2521,6 +2709,8 @@ function copiaMiniatura(e) {
 const c = Object.assign({}, e, { x: 0, y: 0, rot: 0, id: null });
 delete c.rilpts; c.spigoli = false; c.snodo = 0; c.evidenzia = false; c.llx = null; c.lly = null;
 c.freccia = false; delete c.danni;
+if (c.type === 'vehicle' && DUE_RUOTE[c.kind]) c.label = '';
+delete c.urtato;
 if (c.letter != null) c.letter = '';
 return c;
 }
@@ -2590,6 +2780,7 @@ t.textContent = str; g.appendChild(t); return t;
 function vehName(e) { const d = RS.catalog.veicoloById(e.catId); return d ? d.nome : 'Veicolo'; }
 function legendAutoRows() {
 const els = RS.scene.elements, rows = [];
+const urtatoM = e => { const t = testoUrtato(e); return t.charAt(0).toUpperCase() + t.slice(1); };
 const visti = {};
 els.filter(e => e.type === 'vehicle').sort((a, b) => String(a.label||'').localeCompare(String(b.label||''), undefined, { numeric: true }))
 .forEach(e => {
@@ -2616,12 +2807,13 @@ return sp ? { t: cod(sp), sp } : String(e.label || '').trim() ? { t: String(e.la
 };
 const conLettera = els.filter(e => e.type === 'symbol' && !e.letter && !e.inc).map(e => ({ e, l: lettera(e) })).filter(x => x.l)
 .sort((a, b) => a.l.t.localeCompare(b.l.t, undefined, { numeric: true }));
-conLettera.forEach(({ e, l }) => rows.push({ key: 'symL:' + e.id, ref: e, c: e.color, sp: l.sp, t: l.t + ' — ' + (e.nome || e.sym) }));
+conLettera.forEach(({ e, l }) => rows.push({ key: 'symL:' + e.id, ref: e, c: e.color, sp: l.sp, t: l.t + ' — ' + (e.urtato ? urtatoM(e) : e.nome || e.sym) }));
+els.filter(e => e.urtato && e.type !== 'symbol').forEach(e => rows.push({ key: 'urt:' + e.id, ref: e, c: e.color, t: urtatoM(e) }));
 const giaElencati = new Set(conLettera.map(x => x.e.id));
 els.filter(e => e.type === 'symbol' && !e.letter && !e.inc && !giaElencati.has(e.id)).forEach(e => {
 const STATI = { rosso: 'rosso', giallo: 'giallo', verde: 'verde', lampeggiante: 'giallo lampeggiante', spento: 'spento' };
-const k = (e.catId || e.sym) + (e.stato ? ':' + e.stato : ''); if (seen[k]) return; seen[k] = 1;
-rows.push({ key: 'sym:' + k, ref: e, c: e.color, t: (e.nome || e.sym) + (e.stato && STATI[e.stato] ? ' (' + STATI[e.stato] + ')' : '') });
+const k = (e.catId || e.sym) + (e.stato ? ':' + e.stato : '') + (e.urtato ? ':urtato' : ''); if (seen[k]) return; seen[k] = 1;
+rows.push({ key: 'sym:' + k, ref: e, c: e.color, t: (e.urtato ? urtatoM(e) : e.nome || e.sym) + (e.stato && STATI[e.stato] ? ' (' + STATI[e.stato] + ')' : '') });
 });
 return rows;
 }
@@ -2662,7 +2854,7 @@ const v = (e.valore != null && e.valore !== '') ? Number(e.valore) : dist(e.pts[
 rows.push({ k: 'Q' + (q++), v: metri(v) + ' m', d: e.note || 'quota' });
 });
 els.filter(e => e.type === 'skid').forEach(e => {
-rows.push({ k: 'F' + (f++), v: metri(polyLength(e)) + ' m', d: e.note || (e.stile === 'solco' ? 'solco' : e.dashed ? 'scarrocciamento' : 'frenata') });
+rows.push({ k: 'F' + (f++), v: metri(polyLength(e)) + ' m', d: e.note || tipoTraccia(e).replace('traccia di ', '') });
 });
 return rows;
 }
@@ -2715,8 +2907,46 @@ const f = mk('g', { class: 'v-freccia', opacity: 0.5 }, g);
 mk('path', { d: `M${a} 0H${b - h * 0.6}`, stroke: c, 'stroke-width': Math.max(0.12, e.wid * 0.08), fill: 'none', 'stroke-linecap': 'round' }, f);
 mk('path', { d: `M${b} 0L${b - h * 1.4} ${-h}L${b - h * 1.4} ${h}Z`, fill: c }, f);
 }
+function letteraAccanto(g, e) {
+const s = siglaFase(e), fs = Math.max(0.45, RS.minTesto ? RS.minTesto * 1.25 : 0), rot = e.rot || 0, hw = e.wid / 2;
+const alto = fs * 1.12, largo = Math.max(alto, s.length * fs * 0.52 + fs * 0.5);
+let k = 0;
+if (e.rilpts || e.spigoli) (e.rilpts || patternPoints(e)).forEach(p => {
+const y = p.ey != null ? p.ey : Math.abs(p.ly) / hw > Math.abs(p.lx) / (e.len / 2) ? p.ly : 0; k += Math.abs(y) < 0.02 ? 0 : Math.sign(y); });
+const lato = k > 0 ? -1 : k < 0 ? 1 : -1, a = rot * Math.PI / 180;
+const r = Math.abs(Math.sin(a)) * largo / 2 + Math.abs(Math.cos(a)) * alto / 2, oy = lato * (hw + 0.22 + r);
+mk('line', { x1: 0, y1: lato * Math.min(0.08, hw * 0.3), x2: 0, y2: oy, stroke: '#1b1f24', 'stroke-width': fs * 0.08, class: 'v-filo' }, g);
+const q = mk('g', { transform: `translate(0 ${oy.toFixed(3)}) rotate(${-rot})` }, g);
+mk('rect', { x: -largo / 2, y: -alto / 2, width: largo, height: alto, rx: alto / 2, fill: '#fff', stroke: '#1b1f24', 'stroke-width': fs * 0.09, class: 'v-lettera' }, q);
+const t = mk('text', { x: 0, y: fs * 0.03, dy: '0.35em', 'font-size': fs * 0.82, 'text-anchor': 'middle', 'font-weight': 700, fill: '#1b1f24' }, q);
+t.textContent = s;
+ostacolo(t, (e.x || 0) - Math.sin(a) * oy, (e.y || 0) + Math.cos(a) * oy, largo / 2, alto / 2);
+}
+const senzaTarga = e => e.kind === 'bike' || e.kind === 'carrozzina';
+const nomeTarga = e => e.kind === 'monopattino' ? 'contrassegno' : 'targa';
+const BARRIERE = new Set(['guardrail', 'newjersey', 'antirumore', 'attenuatore', 'muro', 'recinzione', 'siepe', 'sidewalk', 'median', 'sbarra']);
+const NON_OSTACOLI = new Set(['impact', 'investimento', 'quiete', 'blob', 'macchia_c', 'macchia_r', 'terriccio', 'debris', 'object', 'casco', 'targa',
+'biciterra', 'cadavere', 'persona', 'pedone', 'animale', 'hole', 'caposaldo', 'freccia_terra', 'tombino']);
+const puoUrtato = e => !e.inc && (e.type === 'building' || e.type === 'island' || (e.type === 'band' && BARRIERE.has(e.sub)) ||
+(e.type === 'symbol' && e.letter == null && !NON_OSTACOLI.has(e.sym) && !/terra$/.test(e.catId || '')));
+function nomeOstacolo(e) {
+const C = RS.catalog, d = (C.byId && C.byId(e.catId)) || (e.type === 'band' ? C.STRADE.concat(C.FISSI).find(x => x.sub === e.sub) : null) || {};
+return String(e.nome || d.nome || (e.type === 'building' ? 'edificio' : e.type === 'island' ? 'isola' : 'ostacolo')).toLowerCase();
+}
+const testoUrtato = e => 'ostacolo urtato: ' + nomeOstacolo(e);
+function drawUrtato(g, e) {
+const a = { fill: 'none', stroke: RS.bn ? '#000' : '#c81414', 'stroke-width': 0.07, 'stroke-dasharray': '0.2 0.12', class: 'urtato' }, m = 0.12;
+if (e.type === 'band' && arcoDi(e)) {
+const A = arcoBand(e), h = e.wid / 2 + m, n = Math.max(16, Math.ceil(A.S / 0.4));
+const lato = (s, inv) => Array.from({ length: n + 1 }, (_, i) => { const q = A.at(A.S * (inv ? n - i : i) / n); return PP(q.x + q.nx * s * h, q.y + q.ny * s * h); });
+mk('path', Object.assign({ d: 'M' + lato(1).concat(lato(-1, true)).join('L') + 'Z' }, a), g); return;
+}
+const w = (e.type === 'band' ? e.len : e.type === 'symbol' ? (e.size || 0.6) : e.w) + m * 2, h = (e.type === 'band' ? e.wid : e.type === 'symbol' ? (e.size || 0.6) : e.h) + m * 2;
+mk('rect', Object.assign({ x: n3(-w / 2), y: n3(-h / 2), width: n3(w), height: n3(h), rx: 0.08 }, a), g);
+}
 function drawLabel(g, e) {
 if (!e.label) return;
+if (e.type === 'vehicle' && DUE_RUOTE[e.kind]) return letteraAccanto(g, e);
 const fs = Math.max(0.45, (e.type === 'vehicle') ? Math.min(e.wid, e.len) * 0.5 : (e.size || 0.6) * 0.9);
 const t = N('text');
 let oy = 0;
@@ -2783,6 +3013,7 @@ case 'symbol': {
 const sz = e.size || 0.6, k = RS.minSimbolo && sz < RS.minSimbolo ? RS.minSimbolo / sz : 1;
 g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})` + (k > 1 ? ` scale(${k.toFixed(3)})` : ''));
 drawSymbol(g, e);
+if (e.urtato) drawUrtato(g, e);
 if (e.sym === 'caposaldo' && e.letter) { e._lbl = e.letter; }
 if (e.letter && e.sym === 'caposaldo') drawCaposaldoLetter(g, e);
 else drawLabel(g, e);
@@ -2806,7 +3037,7 @@ case 'building':
 g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`);
 if (ombraConFiltro()) g.setAttribute('filter', 'url(#softShadow)');
 else ombraSemplice(g, -e.w/2, -e.h/2, e.w, e.h, 0);
-drawBuilding(g, e); drawLabel(g, e); break;
+drawBuilding(g, e); if (e.urtato) drawUrtato(g, e); drawLabel(g, e); break;
 case 'image':
 g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`); drawImage(g, e); break;
 case 'surveypt':
@@ -2821,7 +3052,7 @@ case 'ramp':
 g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`); drawRamp(g, e); break;
 case 'sketch': drawSketch(g, e); break;
 case 'band':
-g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`); drawBand(g, e); break;
+g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`); drawBand(g, e); if (e.urtato) drawUrtato(g, e); break;
 case 'area':
 g.setAttribute('transform', `translate(${x} ${y}) rotate(${rot})`); drawArea(g, e); break;
 case 'roundabout':
@@ -2922,7 +3153,7 @@ RS.elements.arcoDi = arcoDi; RS.elements.arcoBand = arcoBand; RS.elements.impost
 RS.elements.sezione = sezione; RS.elements.margini = margini; RS.elements.agganciaCorsia = agganciaCorsia; RS.elements.geoRampa = geoRampa; RS.elements.barrieraCentrale = barrieraCentrale; RS.elements.avviaSezione = avviaSezione; RS.elements.aggiornaSezione = aggiornaSezione;
 RS.elements.latiMarc = latiMarc; RS.elements.impostaMarc = impostaMarc; RS.elements.etichettaVia = etichettaVia;
 RS.elements.SEZIONE_K = SEZIONE_K; RS.elements.geometriaRaccordo = geometriaRaccordo; RS.elements.strisciaRaccordo = strisciaRaccordo; RS.elements.puntiRaccordo = puntiRaccordo;
-RS.elements.locale = locale; RS.elements.snodoInfo = snodoInfo; RS.elements.DUE_RUOTE = DUE_RUOTE;
+RS.elements.locale = locale; RS.elements.tipoTraccia = tipoTraccia; RS.elements.senzaTarga = senzaTarga; RS.elements.nomeTarga = nomeTarga; RS.elements.puoUrtato = puoUrtato; RS.elements.testoUrtato = testoUrtato; RS.elements.nomeOstacolo = nomeOstacolo; RS.elements.snodoInfo = snodoInfo; RS.elements.DUE_RUOTE = DUE_RUOTE;
 RS.elements.siglaFase = siglaFase; RS.elements.ordinePosizioni = ordinePosizioni; RS.elements.nomeFase = nomeFase; RS.elements.ordineFase = k => ORDINE_FASE[k];
 RS.elements.separaEtichette = function (radice) {
 const tutte = ETICH.filter(o => o.node.isConnected && (!radice || radice.contains(o.node)));

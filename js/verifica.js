@@ -62,6 +62,49 @@ if (!per[L] || (rilevata(v) && !rilevata(per[L]))) per[L] = v;
 return Object.keys(per).map(k => per[k]);
 }
 const RX = /^\s*([A-Za-z]{1,3}\d*)\s*(?:→|->|–|—|-)\s*([A-Za-z]{1,3}\d*)\b/;
+function urtanteDi(e) {
+if (!e || !e.urtato || e.urtatoDa === 'no') return null;
+const vv = veicoliMisurati(), v = e.urtatoDa && vv.find(x => x.id === e.urtatoDa);
+return v || (!e.urtatoDa && vv.length === 1 ? vv[0] : null);
+}
+function posPunto(v, r) {
+const p = RS.elements.locale ? RS.elements.locale(v, r.lx, r.ly) : r, a = (v.rot || 0) * Math.PI / 180;
+return { x: v.x + p.lx * Math.cos(a) - p.ly * Math.sin(a), y: v.y + p.lx * Math.sin(a) + p.ly * Math.cos(a) };
+}
+function fraPunti(descr) {
+const k = RX.exec(descr || ''); if (!k) return null;
+const da = k[1].toUpperCase(), a = k[2].toUpperCase();
+if (RS.scene.elements.some(e => e.letter && [da, a].indexOf(String(e.letter).toUpperCase()) >= 0)) return null;
+const sp = puntoDaCodice(da); if (!sp) return null;
+for (const v of veicoliMisurati()) {
+const L = String(v.label).toUpperCase(), r = a.indexOf(L) === 0 && v.rilpts.find(x => String(x.n) === a.slice(L.length));
+if (r) return { da, a, sp, ost: sp.diSimbolo ? RS.scene.get(sp.diSimbolo) : null, v, r };
+}
+return null;
+}
+function testoFra(descr) {
+const f = fraPunti(descr); if (!f) return '';
+const nome = RS.elements.nomePuntoVeicolo ? RS.elements.nomePuntoVeicolo(f.v, f.r) : '';
+return (f.ost && f.ost.urtato ? 'dall\'ostacolo urtato ' + f.da + ' (' + RS.elements.nomeOstacolo(f.ost) + ')' : 'dal punto ' + f.da + (f.sp.descr ? ' (' + f.sp.descr + ')' : '')) +
+' al punto ' + f.r.n + ' del veicolo ' + f.v.label + (nome && !/^punto /.test(nome) ? ' (' + nome + ')' : '');
+}
+function fraDaPrendere() {
+const S = RS.scene, mis = S.misure || [], lista = [], tenute = new Set();
+const vuota = m => m.val === '' || m.val == null;
+S.elements.filter(e => e.type === 'symbol' && e.urtato).forEach(e => {
+const v = urtanteDi(e), sp = S.elements.find(p => p.type === 'surveypt' && p.diSimbolo === e.id && p.n != null); if (!v || !sp) return;
+const cod = codicePunto(sp), L = String(v.label).toUpperCase();
+const righe = mis.map((m, i) => ({ m, i, f: fraPunti(m.descr) })).filter(x => x.f && x.f.da === cod && x.f.v === v);
+const prese = new Set(righe.filter(x => !vuota(x.m)).map(x => x.f.a));
+const vicini = v.rilpts.map(r => { const p = posPunto(v, r); return { T: L + r.n, d: Math.hypot(p.x - sp.x, p.y - sp.y) }; }).sort((a, b) => a.d - b.d);
+vicini.filter(x => !prese.has(x.T)).slice(0, Math.max(0, 2 - prese.size)).forEach(x => {
+const r = righe.find(y => vuota(y.m) && y.f.a === x.T); if (r) tenute.add(r.i);
+lista.push({ da: cod, T: x.T, riga: r ? r.i : null });
+});
+});
+const superflue = mis.map((m, i) => i).filter(i => vuota(mis[i]) && !tenute.has(i) && /^\s*P\d+\s*(?:→|->)/i.test(mis[i].descr || '') || (vuota(mis[i]) && !tenute.has(i) && fraPunti(mis[i].descr)));
+return { lista, superflue };
+}
 function osservazioni() {
 const S = RS.scene, out = [];
 (S.misure || []).forEach((m, i) => {
@@ -623,8 +666,8 @@ const b = m.base || {}, A = S.get(b.aId), B = S.get(b.bId);
 return A && B && A !== B ? Math.hypot(B.x - A.x, B.y - A.y) : null;
 })();
 const ctrl = controllaMisure();
-const { tgt } = punti(), oss = osservazioni(), quante = {};
-oss.forEach(o => { quante[o.a] = (quante[o.a] || 0) + 1; quante[o.da] = (quante[o.da] || 0) + 1; });
+const { cap: capDi, tgt } = punti(), oss = osservazioni(), quante = {};
+oss.filter(o => capDi[o.da] || capDi[o.a]).forEach(o => { quante[o.a] = (quante[o.a] || 0) + 1; quante[o.da] = (quante[o.da] || 0) + 1; });
 S.elements.filter(e => e.type === 'measure').map(e => e.note).concat(conValore.map(x => x.descr))
 .forEach(t => { const k = /^\s*([A-Za-z]{1,3}\d*)\s*\(ordinata\)/i.exec(t || ''); if (k) quante[k[1].toUpperCase()] = (quante[k[1].toUpperCase()] || 0) + 2; });
 const scoperti = Object.keys(tgt).filter(k => (quante[k] || 0) < 2);
@@ -757,7 +800,7 @@ return `<div style="margin-top:14px;font-size:11.5px;border:1px solid #999;paddi
 const verifica = {
 controllaMisure, voci, stima, pianoAllineamento, applicaAllineamento, statoPerAtti,
 qualitaTriangolo, basePerPunto, veicoliMisurati, puntiRilevati, ricalcolaPunto, correggiMisura, eliminaPunto, ordinataLunga,
-codicePunto, puntoDaCodice, allineaNomiPunti,
+codicePunto, puntoDaCodice, allineaNomiPunti, urtanteDi, posPunto, fraPunti, testoFra, fraDaPrendere,
 schedaRilievo, descriviCambio,
 chiuso() { return !!(RS.scene.meta && RS.scene.meta.chiusura); },
 chiudi(box, dopo) {
@@ -786,7 +829,7 @@ render(box) {
 if (!box) return;
 const S = RS.scene, fatte = (S.meta && S.meta.verifiche) || {};
 const c = controllaMisure(), V = voci(), sch = schedaRilievo(), piano = pianoAllineamento();
-const errori = c.esiti.filter(x => x.livello === 'errore').length, da = sch.daPrendere.length;
+const errori = c.esiti.filter(x => x.livello === 'errore').length, da = sch.daPrendere.length + fraDaPrendere().lista.length;
 const parti = [];
 if (da) parti.push(da + (da === 1 ? ' misura da prendere' : ' misure da prendere'));
 if (errori) parti.push(errori + (errori === 1 ? ' misura che non torna' : ' misure che non tornano'));
@@ -818,7 +861,7 @@ const statoHtml = mt.chiusura
              <div class="modal-actions" style="margin-top:8px"><button class="mini" data-chiudi>🔒 Chiudi di nuovo</button>
              <span class="mis-hint" style="margin:0">La tavola attuale diventa la nuova versione definitiva; il registro resta.</span></div></div>`
 : `<div class="ver-stato"><b>Rilievo aperto</b>: le stampe portano la filigrana BOZZA finché non lo chiudi.
-             <div class="modal-actions" style="margin-top:8px"><button class="mini" data-chiudi style="background:var(--accent);border-color:var(--accent);color:#fff">🔒 Chiudi il rilievo</button>
+             <div class="modal-actions" style="margin-top:8px"><button class="mini" data-chiudi style="background:#2f6ad6;border-color:#2f6ad6;color:#fff">🔒 Chiudi il rilievo</button>
              <span class="mis-hint" style="margin:0">A lavoro finito: dopo, ogni modifica resta registrata con data e autore.</span></div></div>`;
 box.innerHTML =
 `${statoHtml}

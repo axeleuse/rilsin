@@ -23,7 +23,7 @@ return d;
 }
 function tracce() {
 return RS.scene.elements.filter(e => e.type === 'skid').map((e, i) => ({
-id: e.id, rif: 'F' + (i + 1), nome: e.note || (e.stile === 'solco' ? 'solco / abrasione' : e.dashed ? 'scarrocciamento' : 'traccia di frenata'), len: lunghezza(e)
+id: e.id, rif: 'F' + (i + 1), nome: e.note || RS.elements.tipoTraccia(e), len: lunghezza(e)
 }));
 }
 const SEZ = ['frenata', 'arresto', 'urto', 'urto2d', 'curva', 'pedone', 'evit'];
@@ -41,7 +41,8 @@ return pronti.length >= 2 ? pronti.slice(0, 2) : null;
 }
 function proiezioneDisegno() {
 const els = RS.scene.elements, urto = els.find(e => e.type === 'symbol' && e.sym === 'impact');
-const ped = els.filter(e => e.type === 'symbol' && (e.sym === 'pedone' || e.sym === 'cadavere'));
+const aTerra = els.filter(e => e.type === 'symbol' && (e.sym === 'persona' || e.sym === 'cadavere'));
+const ped = aTerra.length ? aTerra : els.filter(e => e.type === 'symbol' && e.sym === 'pedone');
 if (!urto || !ped.length) return null;
 return Math.min.apply(null, ped.map(p => Math.hypot(p.x - urto.x, p.y - urto.y)));
 }

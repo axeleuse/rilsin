@@ -86,9 +86,11 @@ this.drawGrid(); this.drawFoglio();
 this.emit('view');
 },
 panBy(dxMeters, dyMeters) {
+this._fermaAnim();
 this.view.x -= dxMeters; this.view.y -= dyMeters; this._applyView();
 },
 zoomAt(clientX, clientY, factor) {
+this._fermaAnim();
 const before = this.toWorld(clientX, clientY);
 this.view.w *= factor; this.view.h *= factor;
 this.view.w = Math.min(Math.max(this.view.w, 3), 600);
@@ -135,8 +137,9 @@ let w = b.w + pad * 2, h = b.h + pad * 2;
 if (h / w < aspect) h = w * aspect; else w = h / aspect;
 const target = { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h };
 if (animate) this.animateView(target);
-else { this.view = target; this._applyView(); }
+else { this._fermaAnim(); this.view = target; this._applyView(); }
 },
+_fermaAnim() { if (this._animRaf) { cancelAnimationFrame(this._animRaf); this._animRaf = null; } },
 boundsDisegno() {
 const els = this.elements.filter(e => e.type !== 'image');
 if (!els.length) return this.contentBounds();
@@ -164,6 +167,11 @@ foglio() {
 if (this._foglio !== undefined) return this._foglio;
 const b = this.boundsDisegno();
 if (!b || this.fuoriScala || !RS.exportUtil || !RS.exportUtil.pianoTavola) return (this._foglio = null);
+const Q = RS.exportUtil.tessere && RS.exportUtil.tessere();
+if (Q && Q.T) {
+const x0 = Math.min(...Q.rett.map(q => q.x)), y0 = Math.min(...Q.rett.map(q => q.y)), x1 = Math.max(...Q.rett.map(q => q.x + q.w)), y1 = Math.max(...Q.rett.map(q => q.y + q.h));
+return (this._foglio = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, denom: Q.denom, landscape: Q.landscape, rett: Q.rett });
+}
 const T = RS.exportUtil.pianoTavola();
 const pw = T.Aw * T.denom / 1000, ph = T.Ah * T.denom / 1000, cx = T.centro ? T.centro.x : b.x + b.w / 2, cy = T.centro ? T.centro.y : b.y + b.h / 2;
 return (this._foglio = { x: cx - pw / 2, y: cy - ph / 2, w: pw, h: ph, denom: T.denom, landscape: T.landscape, adattata: T.adattata, tagliata: T.tagliata, spostata: !!T.spostata });
@@ -200,6 +208,16 @@ const g = el('gFoglio'); if (!g) return;
 g.innerHTML = '';
 if (!this.mostraFoglio) return;
 const F = this.foglio(); if (!F) return;
+if (F.rett) {
+const fs = 13 / (this.pxPerMeter() || 20);
+F.rett.forEach((q, i) => {
+const c = document.createElementNS(SVGNS, 'rect'), n = document.createElementNS(SVGNS, 'text');
+[['x', q.x], ['y', q.y], ['width', q.w], ['height', q.h], ['fill', 'none'], ['stroke', '#5b6573'], ['stroke-width', 1.2], ['stroke-dasharray', '7 5'], ['vector-effect', 'non-scaling-stroke']].forEach(a => c.setAttribute(a[0], a[1]));
+[['x', q.x + fs * 0.6], ['y', q.y + fs * 1.3], ['font-size', fs], ['fill', '#5b6573'], ['font-weight', 700]].forEach(a => n.setAttribute(a[0], a[1]));
+n.textContent = 'Foglio ' + (i + 1); g.appendChild(c); g.appendChild(n);
+});
+return;
+}
 const r = document.createElementNS(SVGNS, 'rect');
 [['x', F.x], ['y', F.y], ['width', F.w], ['height', F.h], ['fill', 'none'], ['stroke', '#5b6573'], ['stroke-width', 1.2],
 ['stroke-dasharray', '7 5'], ['vector-effect', 'non-scaling-stroke']].forEach(a => r.setAttribute(a[0], a[1]));
@@ -233,6 +251,8 @@ this.defs.innerHTML =
 '<rect width="0.5" height="0.5" fill="#d8cba6"/>' +
 '<circle cx="0.12" cy="0.13" r="0.05" fill="#b3a375"/>' +
 '<circle cx="0.36" cy="0.34" r="0.045" fill="#b3a375"/></pattern>' +
+'<pattern id="patCiottoli" width="0.87" height="0.8" patternUnits="userSpaceOnUse"><g fill="#5f5338"><circle cx="0.12" cy="0.1" r="0.045"/><circle cx="0.42" cy="0.22" r="0.03"/><circle cx="0.7" cy="0.08" r="0.04"/><circle cx="0.25" cy="0.4" r="0.035"/><circle cx="0.58" cy="0.46" r="0.05"/><circle cx="0.78" cy="0.36" r="0.028"/><circle cx="0.08" cy="0.66" r="0.03"/><circle cx="0.38" cy="0.7" r="0.045"/><circle cx="0.66" cy="0.74" r="0.032"/><circle cx="0.5" cy="0.03" r="0.022"/><circle cx="0.18" cy="0.24" r="0.022"/><circle cx="0.82" cy="0.6" r="0.024"/></g></pattern>' +
+'<pattern id="patErba" width="1" height="0.8" patternUnits="userSpaceOnUse"><path d="M0.11 0.16 L0.20 0.30 L0.20 0.12 M0.20 0.30 L0.29 0.16 M0.56 0.11 L0.65 0.25 L0.65 0.07 M0.65 0.25 L0.74 0.11 M0.33 0.51 L0.42 0.65 L0.42 0.47 M0.42 0.65 L0.51 0.51 M0.76 0.53 L0.85 0.67 L0.85 0.49 M0.85 0.67 L0.94 0.53 " fill="none" stroke="#355f2c" stroke-width="0.035" stroke-linecap="round"/></pattern>' +
 '<pattern id="patEdificio" width="0.7" height="0.7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
 '<rect width="0.07" height="0.7" fill="#5a4d36" opacity="0.55"/></pattern>' +
 '<pattern id="patZebra" width="0.8" height="0.8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
@@ -418,22 +438,41 @@ return a.x < c.x + c.w + t && a.x + a.w > c.x - t && a.y < c.y + c.h + t && a.y 
 },
 drawOverlay() { if (RS.tools && RS.tools.drawSelection) RS.tools.drawSelection(); },
 serializeElements() { return clona(this.elements); },
+ALTRO_META: ['comando', 'comando2', 'stazione', 'numero', 'localita', '_locAuto', 'comune', 'data', 'inizioRilievi', 'fineRilievi',
+'operatore', 'condizioni', 'luce', 'coordinate', 'gps', 'note', 'base', 'legenda', 'frecce'],
+altroStato() {
+const pieno = v => v != null && v !== '' && !(typeof v === 'object' && !Object.keys(v).length), m = {}, po = this.printOpts || {};
+this.ALTRO_META.forEach(k => { if (this.meta && pieno(this.meta[k])) m[k] = clona(this.meta[k]); });
+return { meta: m, misure: clona(this.misure || []), guides: clona(this.guides), centroFoglio: clona(po.centroFoglio) || null,
+dettaglio: clona(po.dettaglio) || null, scaleDenom: this.scaleDenom, fuoriScala: !!this.fuoriScala };
+},
+_firmaAltro(a) { return JSON.stringify(Object.assign({}, a, { misure: a.misure.filter(m => m && m.val !== '' && m.val != null) })); },
+fissaAltro() {
+const h = this._hist[this._hpos]; if (!h) return false;
+if (this._firmaAltro(this.altroStato()) === this._firmaAltro(h.altro)) return false;
+this.snapshot(); return true;
+},
+azzeraStoria() { this._hist = []; this._hpos = -1; this.snapshot(true); },
 snapshot(initial) {
-const snap = this.serializeElements();
+const snap = { el: this.serializeElements(), altro: this.altroStato() };
 if (!initial) { this._hist = this._hist.slice(0, this._hpos + 1); }
 this._hist.push(snap); this._hpos = this._hist.length - 1;
 if (this._hist.length > 80) { this._hist.shift(); this._hpos--; }
 },
-undo() {
-if (this._hpos <= 0) return;
-this._hpos--; this.elements = clona(this._hist[this._hpos]);
+_vaiAlPasso(p) {
+const prima = this._firmaAltro(this._hist[this._hpos].altro), h = this._hist[p], a = clona(h.altro);
+this._hpos = p; this.elements = clona(h.el);
+this.meta = this.meta || {};
+this.ALTRO_META.forEach(k => { if (a.meta[k] !== undefined) this.meta[k] = a.meta[k]; else delete this.meta[k]; });
+this.applyMetaDefaults();
+this.misure = a.misure; this.guides = a.guides; this.scaleDenom = a.scaleDenom; this.fuoriScala = a.fuoriScala;
+this.printOpts = Object.assign({}, this.printOpts);
+['centroFoglio', 'dettaglio'].forEach(k => { if (a[k]) this.printOpts[k] = a[k]; else delete this.printOpts[k]; });
 this.selection = []; this.render(); this.emit('change'); this.emit('select');
+if (RS.ui && RS.ui.toast && prima !== this._firmaAltro(h.altro)) RS.ui.toast('Riportati indietro anche i dati (misure, intestazione, guide o scala)', 2200);
 },
-redo() {
-if (this._hpos >= this._hist.length - 1) return;
-this._hpos++; this.elements = clona(this._hist[this._hpos]);
-this.selection = []; this.render(); this.emit('change'); this.emit('select');
-},
+undo() { this.fissaAltro(); if (this._hpos > 0) this._vaiAlPasso(this._hpos - 1); },
+redo() { if (!this.fissaAltro() && this._hpos < this._hist.length - 1) this._vaiAlPasso(this._hpos + 1); },
 printOptions() {
 let bn = false, scalaFissa = false, lay = {};
 try {
@@ -493,7 +532,8 @@ clear() {
 this.elements = []; this.selection = []; this.seq = 1; this.misure = []; this.guides = { v: [], h: [] };
 this.fascicolo = RS.fascicolo ? RS.fascicolo.vuoto() : { photos: [] };
 this.calcoli = null;
-if (this.printOpts) { this.printOpts = Object.assign({}, this.printOpts); delete this.printOpts.centroFoglio; delete this.printOpts.dettaglio;
+this.fuoriScala = false; this.layers = {};
+if (this.printOpts) { this.printOpts = Object.assign({}, this.printOpts); delete this.printOpts.centroFoglio; delete this.printOpts.dettaglio; delete this.printOpts.piuFogli;
 if (this.printOpts.senzaBozza) { delete this.printOpts.senzaBozza; delete this.printOpts.stato; } }
 this._hist = []; this._hpos = -1;
 this.render(); this.snapshot(true); this.emit('change'); this.emit('select');

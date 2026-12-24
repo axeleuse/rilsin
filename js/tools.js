@@ -18,7 +18,44 @@ svg.addEventListener('wheel', e => this.onWheel(e), { passive: false });
 svg.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => this.onKey(e));
 window.addEventListener('keyup', e => { if (e.code === 'Space') this._space = false; this._shift = e.shiftKey; });
+window.addEventListener('pointerdown', () => { if (!this._op) s.fissaAltro(); }, true);
+window.addEventListener('keydown', e => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && !/^(Control|Shift|Alt|Meta)$/.test(e.key) && !this._op) s.fissaAltro(); }, true);
+window.addEventListener('blur', () => { this._space = false; this._shift = false; });
 s.on('view', () => this.drawSelection());
+},
+tavolaCoperta() {
+return !!document.querySelector('.modal:not([hidden]), .scelta-velo:not([hidden]), .fs-overlay:not([hidden]), .gm-velo:not([hidden]), .pr-ov:not([hidden]), .pano-ov:not([hidden]), .coach:not([hidden]), ' +
+'#welcome:not([hidden]), #home:not([hidden]), #fascicolo:not([hidden]), #coinvolti:not([hidden]), #cvFoto:not([hidden])');
+},
+copiaOggetti(orig, dx, dy) {
+const S = RS.scene, nuovoId = new Map(), gruppi = new Map(), lettere = new Map(), copie = [];
+const r3 = v => +v.toFixed(3);
+orig.filter(Boolean).forEach(o => {
+const c = JSON.parse(JSON.stringify(o));
+delete c.id; delete c.inc; delete c._b;
+if (c.gid) { if (!gruppi.has(c.gid)) gruppi.set(c.gid, 'g' + Date.now() + '-' + gruppi.size); c.gid = gruppi.get(c.gid); }
+if (c.pts) c.pts = c.pts.map(p => Object.assign({}, p, { x: r3(p.x + dx), y: r3(p.y + dy) }));
+else { c.x = r3((c.x || 0) + dx); c.y = r3((c.y || 0) + dy); }
+if (c.type === 'vehicle' && c.label) {
+if (!lettere.has(c.label)) lettere.set(c.label, S.elements.some(e => e.type === 'vehicle' && e.label === c.label) ? nextVehicleLabel() : c.label);
+const L = lettere.get(c.label);
+if (L !== c.label) { delete c.targa; delete c.conducente; }
+c.label = L;
+}
+if (c.letter && S.elements.some(e => e.letter === c.letter)) c.letter = nextCaposaldoLetter();
+if ((c.type === 'surveypt' || c.type === 'foto' || c.type === 'panorama') && c.n != null && S.elements.some(e => e.type === c.type && e.n === c.n))
+c.n = S.elements.reduce((m, e) => e.type === c.type && e.n > m ? e.n : m, 0) + 1;
+S.add(c, false);
+nuovoId.set(o.id, c.id); copie.push(c);
+});
+copie.forEach(c => {
+delete c.urtato; delete c.urtatoDa;
+['diVeicolo', 'diSimbolo'].forEach(k => { if (c[k]) { if (nuovoId.has(c[k])) c[k] = nuovoId.get(c[k]); else delete c[k]; } });
+if (c.dinamica && lettere.has(c.dinamica)) c.dinamica = lettere.get(c.dinamica);
+if (c.pts) c.pts.forEach(p => { if (p.aid != null) { if (nuovoId.has(p.aid)) p.aid = nuovoId.get(p.aid); else { delete p.aid; delete p.alx; delete p.aly; } } });
+});
+S.render(); S.snapshot(); S.select(copie.map(c => c.id));
+return copie;
 },
 setTool(spec) {
 this.cancelPoly();
@@ -262,8 +299,9 @@ cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2
 };
 const S = RS.scene, op = this._op;
 if (op && op.node && op.kind !== 'freehand') op.node.remove();
+if (op && /^(rotate|grot|resize|vertex|rilpt|lbl|braccio|arco)$/.test(op.kind)) { this.hideRotBadge(); S.snapshot(); }
 if (op && op.kind === 'move' && op.moved && op.orig) {
-op.orig.forEach(o => { const x = S.get(o.id); if (x) { Object.keys(x).forEach(k => delete x[k]); Object.assign(x, JSON.parse(JSON.stringify(o))); } });
+op.orig.concat(op.seguono || []).forEach(o => { const x = S.get(o.id); if (x) { Object.keys(x).forEach(k => delete x[k]); Object.assign(x, JSON.parse(JSON.stringify(o))); } });
 S.render();
 }
 if (this._selPrima && op && op.kind !== 'freehand') S.select(this._selPrima.filter(id => S.get(id)));
@@ -513,6 +551,7 @@ return this.onMove(e);
 }
 if (op.kind === 'move') {
 let dx = w.x - op.sx, dy = w.y - op.sy;
+if (!op.moved && Math.hypot(dx, dy) * (RS.scene.pxPerMeter() || 20) < (e.pointerType && e.pointerType !== 'mouse' ? 6 : 3)) return;
 op.moved = true;
 if (!op.seguono) op.seguono = seguaci(op.orig);
 const sposta = () => op.orig.concat(op.seguono).forEach(o => {
@@ -684,6 +723,11 @@ if (this._op.node) this._op.node.remove();
 this._op = null;
 return;
 }
+if (this._op && (this._op.kind === 'newdrag' || this._op.kind === 'marquee')) {
+if (this._op.node) this._op.node.remove();
+RS.scene.gOverlay.querySelectorAll('.preview').forEach(n => n.remove());
+this._op = null;
+}
 this.onUp(e);
 },
 onUp(e) {
@@ -722,8 +766,9 @@ if (op.moved) RS.scene.snapshot();
 if (op.schizzo && !op.moved && RS.sketch && RS.sketch.auto) RS.sketch.auto.tratto([{ x: op.sx, y: op.sy }]);
 else if (op.schizzo && op.moved && RS.sketch && RS.sketch.auto && RS.sketch.auto.testo) RS.sketch.auto.testo('Spostato: trascina ancora o scegli una penna');
 } else if (op.kind === 'foglio') {
-if (op.moved && op.dett) { RS.scene.snapshot(); if (RS.ui && RS.ui.avvisoDettaglio) RS.ui.avvisoDettaglio(); }
-else if (op.moved) { RS.scene.snapshot(); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
+if (op.moved) RS.scene.fissaAltro();
+if (op.moved && op.dett) { RS.scene.emit('change'); if (RS.ui && RS.ui.avvisoDettaglio) RS.ui.avvisoDettaglio(); }
+else if (op.moved) { RS.scene.emit('change'); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
 } else if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'resize' || op.kind === 'vertex' || op.kind === 'rilpt' || op.kind === 'lbl' || op.kind === 'braccio' || op.kind === 'arco') {
 if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'arco') this.hideRotBadge();
 RS.scene.gOverlay.querySelectorAll('.guida').forEach(n => n.remove());
@@ -787,17 +832,28 @@ if (t != null) RS.scene.update(el.id, { text: t }, true);
 },
 onWheel(e) {
 e.preventDefault();
+if (!e.deltaY) return;
 const f = e.deltaY > 0 ? 1.12 : 1 / 1.12;
 RS.scene.zoomAt(e.clientX, e.clientY, f);
 },
 onKey(e) {
 if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
 this._shift = e.shiftKey;
-if (e.code === 'Space') { this._space = true; e.preventDefault(); }
+if (this.tavolaCoperta()) {
+if (e.key === 'Escape') {
+const m = Array.from(document.querySelectorAll('.modal:not([hidden])')).pop(), x = m && m.querySelector('.modal-x');
+if (x) { x.click(); e.stopImmediatePropagation(); }
+}
+return;
+}
+if (e.code === 'Space' && !(e.target.closest && e.target.closest('button, a, summary, [role="button"]'))) { this._space = true; e.preventDefault(); }
 if (e.key === 'Escape') { this.cancelPoly(); this.toSelect(); RS.scene.select([]); if (RS.ui && RS.ui._triClosePanel) RS.ui._triClosePanel(); }
 if (e.key === 'Enter' && this._poly) { this.commitPoly(); }
 if ((e.key === 'Delete' || e.key === 'Backspace') && RS.scene.selection.length) {
-RS.scene.remove(RS.scene.selection); e.preventDefault();
+e.preventDefault();
+const via = RS.scene.selection.filter(id => !(RS.scene.get(id) || {}).locked), bloccati = RS.scene.selection.length - via.length;
+if (via.length) RS.scene.remove(via);
+if (bloccati) RS.ui.toast(bloccati === 1 ? '🔒 Oggetto bloccato: sbloccalo per eliminarlo' : '🔒 ' + bloccati + ' oggetti bloccati: sbloccali per eliminarli', 2600);
 }
 if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && RS.scene.selection.length) {
 RS.ui.ruotaElementi(RS.scene.selection.map(id => RS.scene.get(id)).filter(Boolean), e.shiftKey ? 15 : 90);
@@ -807,7 +863,8 @@ if (RS.scene.selection.length && e.key.startsWith('Arrow')) {
 const d = e.shiftKey ? 1 : RS.scene.grid.step;
 const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0;
 const dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
-const sel = RS.scene.selection.map(id => RS.scene.get(id)).filter(Boolean);
+const sel = RS.scene.selection.map(id => RS.scene.get(id)).filter(e => e && !e.locked);
+if (!sel.length) { e.preventDefault(); return; }
 sel.concat(seguaci(sel).map(o => RS.scene.get(o.id))).forEach(el => {
 if (el.pts) el.pts = el.pts.map(p => Object.assign({}, p, { x: p.x + dx, y: p.y + dy }));
 else { el.x += dx; el.y += dy; } });
@@ -820,7 +877,7 @@ const def = this.active.def;
 let el;
 if (this.active.kind === 'vehicle') {
 el = { type: 'vehicle', kind: def.kind, x: p.x, y: p.y, rot: 0,
-len: def.len, wid: def.wid, color: def.color, label: nextVehicleLabel() , catId: def.id };
+len: def.len, wid: def.wid, color: coloreVeicolo(def), label: nextVehicleLabel() , catId: def.id };
 if (!(RS.scene.meta && RS.scene.meta.frecce === false)) el.freccia = true;
 el.rilpts = RS.elements.makeRilpts(el, 1); el.spigoli = true;
 } else {
@@ -831,6 +888,7 @@ if (def.text) el.text = def.text;
 if (def.dir) el.dir = def.dir;
 if (def.cod) el.cod = def.cod;
 if (def.posa) el.posa = def.posa;
+if (def.verso) el.verso = def.verso;
 }
 const added = RS.scene.add(el);
 RS.scene.select(added.id);
@@ -970,6 +1028,8 @@ RS.scene.gOverlay.querySelectorAll('.preview').forEach(n => n.remove());
 if (pl.pts.length < 2) return;
 const pts = pl.pts.slice();
 while (pts.length > 2 && Math.hypot(pts[pts.length-1].x - pts[pts.length-2].x, pts[pts.length-1].y - pts[pts.length-2].y) < 0.1) pts.pop();
+const lungo = pts.reduce((s, p, i) => i ? s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0, 0);
+if (lungo < 0.1 || (pl.tool === 'angle' && pts.length < 3)) { RS.ui.toast(pl.tool === 'angle' ? 'Per l\'angolo servono tre punti: vertice e i due lati' : 'Tracciato troppo corto: clicca almeno due punti distinti', 2600); return; }
 const el = polyElement(pl, pts);
 const added = RS.scene.add(el);
 RS.scene.select(added.id);
@@ -1285,6 +1345,16 @@ const used = RS.scene.elements.filter(e => e.letter).map(e => e.letter);
 for (let i = 0; i < 26; i++) { const L = String.fromCharCode(65+i); if (!used.includes(L)) return L; }
 return 'A';
 }
+const COLORI_VEICOLI = ['#2f6fed', '#b3202a', '#1d8f5c', '#e2b13c', '#7d4bb0', '#2a9d8f', '#d2691e', '#5b6b7a'];
+const COLORE_PROPRIO = new Set(['taxi', 'ffoo', 'ambulanza', 'vvf']);
+function coloreVeicolo(def) {
+if (COLORE_PROPRIO.has(def.id)) return def.color;
+const rgb = c => [1, 3, 5].map(i => parseInt(String(c).substr(i, 2), 16));
+const usati = RS.scene.elements.filter(e => e.type === 'vehicle' && /^#[0-9a-f]{6}$/i.test(e.color || '')).map(e => rgb(e.color));
+const libero = c => !usati.some(u => Math.hypot.apply(null, rgb(c).map((v, i) => v - u[i])) < 70);
+return libero(def.color) ? def.color : COLORI_VEICOLI.find(libero) || def.color;
+}
+tools.coloreVeicolo = coloreVeicolo;
 tools.nextVehicleLabel = nextVehicleLabel;
 RS.tools = tools;
 })(window.RS = window.RS || {});

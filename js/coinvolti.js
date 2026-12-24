@@ -62,7 +62,14 @@ return { ok: false, t, errore: 'Non è nel formato delle targhe italiane attuali
 }
 const TIPI = [['auto', 'Autovettura'], ['moto', 'Motociclo'], ['ciclomotore', 'Ciclomotore'], ['autocarro', 'Autocarro'], ['bus', 'Autobus'], ['bici', 'Velocipede'], ['monopattino', 'Monopattino'], ['altro', 'Altro']];
 const nomeTipo = k => (TIPI.find(t => t[0] === k) || [0, 'Veicolo'])[1];
+const senzaTarga = v => v.tipo === 'bici';
+const conContrassegno = v => v.tipo === 'monopattino';
 const senzaPatente = v => v.tipo === 'bici' || v.tipo === 'monopattino';
+const senzaAssicurazione = v => v.tipo === 'bici';
+const DAL_CONTRASSEGNO = new Date(2026, 4, 17), DALLA_RC = new Date(2026, 6, 16);
+const serveContrassegno = v => conContrassegno(v) && giornoSinistro().d >= DAL_CONTRASSEGNO;
+const serveAssicurazione = v => conContrassegno(v) ? giornoSinistro().d >= DALLA_RC : !senzaAssicurazione(v);
+const senzaLibretto = senzaPatente;
 const ESITI = [['', '—'], ['illeso', 'Illeso'], ['ferito', 'Ferito'], ['deceduto', 'Deceduto'], ['non noto', 'Non noto']];
 function dati() {
 const m = S().meta = S().meta || {};
@@ -106,7 +113,7 @@ const ci = new Set(c.veicoli.map(v => v.lettera));
 dis.forEach(e => { const L = String(e.label).trim(); if (!ci.has(L)) { c.veicoli.push(nuovoVeicolo(L, e)); ci.add(L); } });
 dis.forEach(e => {
 const v = c.veicoli.find(x => x.lettera === String(e.label).trim()); if (!v) return;
-if (!v.targa && e.targa) v.targa = String(e.targa).toUpperCase().replace(/\s/g, '');
+if (!v.targa && e.targa && !senzaTarga(v)) v.targa = String(e.targa).toUpperCase().replace(/\s/g, '');
 if (!v.marca && e.modello) v.marca = String(e.modello).trim();
 v.conducente = v.conducente || { id: uid() };
 if (!v.conducente.nominativo && e.conducente) v.conducente.nominativo = String(e.conducente).trim();
@@ -119,7 +126,7 @@ const m = S().meta, c = m && m.coinvolti; if (!c || !c.veicoli) return false;
 let cambiato = false;
 veicoliDisegnati().forEach(e => {
 const v = c.veicoli.find(x => x.lettera === e.label); if (!v) return;
-const t = leggiTarga(v.targa), nuovi = { targa: t ? t.t : '', modello: v.marca || '', conducente: (v.conducente && v.conducente.nominativo) || '' };
+const t = leggiTarga(v.targa), nuovi = { targa: t && !senzaTarga(v) ? t.t : '', modello: v.marca || '', conducente: (v.conducente && v.conducente.nominativo) || '' };
 Object.keys(nuovi).forEach(k => { if (nuovi[k] && e[k] !== nuovi[k]) { e[k] = nuovi[k]; cambiato = true; } });
 });
 if (cambiato) S().render();
@@ -154,11 +161,12 @@ return l;
 function mancaVeicolo(v) {
 const l = [];
 if (v.tipo !== 'bici' && v.tipo !== 'monopattino' && !v.targa) l.push('targa');
+if (serveContrassegno(v) && !v.targa) l.push('contrassegno');
 if (!v.marca) l.push('marca e modello');
 l.push(...mancaPersona(v.conducente, 'conducente'));
 if (!senzaPatente(v) && !(v.patente && v.patente.numero)) l.push('patente');
-if (!senzaPatente(v) && !(v.ass && v.ass.compagnia)) l.push('compagnia di assicurazione');
-if (!senzaPatente(v) && !(v.ass && v.ass.polizza)) l.push('numero di polizza');
+if (serveAssicurazione(v) && !(v.ass && v.ass.compagnia)) l.push('compagnia di assicurazione');
+if (serveAssicurazione(v) && !(v.ass && v.ass.polizza)) l.push('numero di polizza');
 if (!v.propUguale && !(v.proprietario && (v.proprietario.nominativo || '').trim())) l.push('proprietario');
 return l;
 }
@@ -627,7 +635,7 @@ const fineMese = (d, anni) => new Date(d.getFullYear() + anni, d.getMonth() + 1,
 function controlliVeicolo(v) {
 const o = [], G = giornoSinistro(), np = senzaPatente(v), it = d => d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const tg = leggiTarga(v.targa);
-if (tg && tg.ok) {
+if (tg && tg.ok && !conContrassegno(v)) {
 if (tg.nota === 'targa da moto' && v.tipo && v.tipo !== 'moto') o.push({ ok: false, t: 'La targa ha il formato delle moto, la scheda dice ' + nomeTipo(v.tipo).toLowerCase() });
 else if (tg.nota === 'targa da ciclomotore' && v.tipo && v.tipo !== 'ciclomotore') o.push({ ok: false, t: 'La targa ha il formato dei ciclomotori, la scheda dice ' + nomeTipo(v.tipo).toLowerCase() });
 else if (!tg.nota && (v.tipo === 'moto' || v.tipo === 'ciclomotore')) o.push({ ok: false, t: 'La targa ha il formato delle auto, la scheda dice ' + nomeTipo(v.tipo).toLowerCase() });
@@ -641,14 +649,17 @@ if (gr && m && gr !== m[1]) o.push({ ok: false, t: 'L\'inizio del telaio (' + tl
 else if (gr && m) o.push({ ok: true, t: 'Telaio coerente con la marca' });
 }
 }
-if (!np) {
+if (!senzaAssicurazione(v)) {
 const sc = inData(trovaData((v.ass && v.ass.scadenza) || ''));
 if (sc) {
 const gg = giorniFra(sc, G.d);
-if (gg > 15) o.push({ ok: false, t: 'Assicurazione scaduta da ' + gg + ' giorni ' + G.nome + ' (oltre i 15 di tolleranza, art. 170-bis Cod. ass.)' });
+if (gg > 0 && conContrassegno(v)) o.push({ ok: false, t: 'Assicurazione scaduta da ' + gg + (gg === 1 ? ' giorno ' : ' giorni ') + G.nome });
+else if (gg > 15) o.push({ ok: false, t: 'Assicurazione scaduta da ' + gg + ' giorni ' + G.nome + ' (oltre i 15 di tolleranza, art. 170-bis Cod. ass.)' });
 else if (gg > 0) o.push({ ok: false, t: 'Assicurazione scaduta da ' + gg + (gg === 1 ? ' giorno ' : ' giorni ') + G.nome + ': entro i 15 di tolleranza (art. 170-bis Cod. ass.)' });
 else o.push({ ok: true, t: 'Assicurazione in corso ' + G.nome + ' secondo la scadenza scritta' });
 }
+}
+if (!np) {
 const pa = v.patente || {}, sp = inData(trovaData(pa.scadenza || ''));
 if (sp) { const gg = giorniFra(sp, G.d); o.push(gg > 0 ? { ok: false, t: 'Patente scaduta da ' + gg + (gg === 1 ? ' giorno ' : ' giorni ') + G.nome } : { ok: true, t: 'Patente valida ' + G.nome }); }
 const cat = String(pa.categorie || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
@@ -811,10 +822,10 @@ const manca = mancaVeicolo(v);
 el('cvBody').innerHTML = this.passi() +
 '<div class="cv-manca" id="cvManca"></div><div id="cvControlli"></div>' +
 `<div class="cv-sez">Veicolo</div>
-        <div class="cv-bott">${this.fotoDoc('libretto', 'Carta di circolazione')}</div>
+        ${senzaLibretto(v) ? '' : `<div class="cv-bott">${this.fotoDoc('libretto', 'Carta di circolazione')}</div>`}
         <div class="cv-due">${this.f('Lettera (come sul disegno)', 'lettera', { sel: this.lettereLibere(v) })}${this.f('Tipo', 'tipo', { sel: TIPI })}</div>
-        ${this.f('Targa', 'targa', { maiusc: true, esito: true, ph: 'AB123CD' })}${this.f('Marca e modello', 'marca', { ph: 'Fiat Panda' })}
-        <div class="cv-due">${this.f('Telaio', 'telaio', { maiusc: true, max: 17 })}${this.f('Prima immatricolazione', 'immatricolazione', { ph: 'gg/mm/aaaa' })}</div>
+        ${senzaTarga(v) && !v.targa ? '' : conContrassegno(v) ? this.f('Contrassegno', 'targa', { maiusc: true }) : this.f('Targa', 'targa', { maiusc: true, esito: true, ph: 'AB123CD' })}${this.f('Marca e modello', 'marca', { ph: senzaTarga(v) ? 'Bianchi, da città' : conContrassegno(v) ? 'marca e modello' : 'Fiat Panda' })}
+        ${senzaLibretto(v) ? this.f('Telaio (se presente)', 'telaio', { maiusc: true, max: 17 }) : `<div class="cv-due">${this.f('Telaio', 'telaio', { maiusc: true, max: 17 })}${this.f('Prima immatricolazione', 'immatricolazione', { ph: 'gg/mm/aaaa' })}</div>`}
         ${np ? '' : `<div class="cv-due">${this.f('Classe ambientale', 'euro', { ph: 'Euro 6' })}${this.f('CO2 (g/km)', 'co2', { tel: true })}</div>`}
         <div class="cv-sez">Conducente</div>
         <div class="cv-bott">${np ? '' : this.fotoDoc('patente', 'Patente')}${this.fotoDoc('documento', 'Documento d\'identità')}</div>
@@ -823,12 +834,13 @@ el('cvBody').innerHTML = this.passi() +
         <div class="cv-due">${this.f('Rilasciata da', 'patente.ente', { ph: 'MIT-UCO' })}${this.f('Scadenza', 'patente.scadenza', { ph: 'gg/mm/aaaa' })}</div>`}
         <div class="cv-sez">Proprietario</div>
         <label class="cv-chk"><input type="checkbox" data-p="propUguale"${v.propUguale ? ' checked' : ''}> È il conducente</label>
-        ${v.propUguale ? '' : `<div class="cv-bott">${this.fotoDoc('libretto', 'Carta di circolazione')}${this.fotoDoc('docprop', 'Documento del proprietario')}</div>` + this.persona('proprietario.', 'proprietario', { ditta: true })}
-        ${np ? '' : `<div class="cv-sez">Assicurazione</div>
+        ${v.propUguale ? '' : `<div class="cv-bott">${senzaLibretto(v) ? '' : this.fotoDoc('libretto', 'Carta di circolazione')}${this.fotoDoc('docprop', 'Documento del proprietario')}</div>` + this.persona('proprietario.', 'proprietario', { ditta: true })}
+        ${senzaAssicurazione(v) ? '' : `<div class="cv-sez">Assicurazione</div>
         <div class="cv-bott">${this.fotoDoc('assicurazione', 'Documento assicurativo')}</div>
         ${this.f('Compagnia', 'ass.compagnia')}
         <div class="cv-due">${this.f('Polizza n.', 'ass.polizza', { maiusc: true })}${this.f('Scadenza', 'ass.scadenza', { ph: 'gg/mm/aaaa' })}</div>
-        ${this.f('Agenzia (se nota)', 'ass.agenzia')}
+        ${this.f('Agenzia (se nota)', 'ass.agenzia')}`}
+        ${np ? '' : `
         <div class="cv-sez">Revisione</div>
         <div class="cv-due">${this.f('Ultima revisione', 'revisione.data', { ph: 'gg/mm/aaaa' })}${this.f('Esito', 'revisione.esito', { ph: 'Regolare' })}</div>
         ${this.f('Km alla revisione', 'revisione.km', { tel: true })}`}
@@ -1413,8 +1425,8 @@ return r.join(', ');
 const veicoli = c.veicoli.map(v => {
 const t = leggiTarga(v.targa), pat = v.patente || {}, a = v.ass || {};
 const patTxt = o.patente && pat.numero ? 'patente n. ' + e(pat.numero) + (pat.categorie ? ', cat. ' + e(pat.categorie) : '') + (pat.ente ? ', rilasciata da ' + e(pat.ente) : '') + (pat.scadenza ? ', scad. ' + e(pat.scadenza) : '') : '';
-const ass = senzaPatente(v) ? '' : [a.compagnia ? e(a.compagnia) : '', a.polizza ? 'polizza n. ' + e(a.polizza) : '', a.scadenza ? 'scadenza ' + e(a.scadenza) : '', a.agenzia ? 'agenzia ' + e(a.agenzia) : ''].filter(Boolean).join(', ') || 'non rilevata';
-return { titolo: 'Veicolo ' + e(v.lettera) + ' — ' + e(nomeTipo(v.tipo).toLowerCase()) + (v.marca ? ' ' + e(v.marca) : '') + (t ? ' targa ' + e(t.t) : ''),
+const ass = senzaAssicurazione(v) ? '' : [a.compagnia ? e(a.compagnia) : '', a.polizza ? 'polizza n. ' + e(a.polizza) : '', a.scadenza ? 'scadenza ' + e(a.scadenza) : '', a.agenzia ? 'agenzia ' + e(a.agenzia) : ''].filter(Boolean).join(', ') || (serveAssicurazione(v) ? 'non rilevata' : '');
+return { titolo: 'Veicolo ' + e(v.lettera) + ' — ' + e(nomeTipo(v.tipo).toLowerCase()) + (v.marca ? ' ' + e(v.marca) : '') + (t ? (conContrassegno(v) ? ' contrassegno ' : ' targa ') + e(t.t) : ''),
 righe: [['Proprietario', v.propUguale ? e((v.conducente && v.conducente.nominativo) || '—') + ' (è il conducente)' : persona(v.proprietario)],
 ['Conducente', persona(v.conducente) + (patTxt ? '; ' + patTxt : '')],
 ['Assicurazione RCA', ass], ['Passeggeri', o.passeggeri && (v.passeggeri || []).length ? v.passeggeri.map(p => e(p.nominativo || '—')).join('; ') : '']].filter(x => x[1]) };
@@ -1669,7 +1681,7 @@ apri: () => C.apri(), apriVeicolo: L => C.apriVeicolo(L), chiudi: () => C.chiudi
 scambioDati: () => C.scambioDati(), documento: o => C.documentoScambio(o || {}), testoScambio: (o, d) => C.testoScambio(o || {}, d || { ruolo: 'parte' }), pdfScambio: (o, d, invio) => C.pdfScambio(o || {}, d || { ruolo: 'parte' }, invio), riassunto, sincronizza,
 testoLetto: (d, e) => C.testoLetto(d, e), proposte, correggiCF, leggiMrz,
 controlliVeicolo, controlliPersona, letturaPortale: (j, a) => C.letturaPortale(j, a), fineVerifica: () => C.fineVerifica(), statoSito: (s, j, a) => C.statoSito(s, j, a), verificaInApp: (v, l) => C.verificaInApp(v, l), chiudiPannelloVerifiche: () => C._vaChiudi(true), esitoPortale, VERIFICHE,
-leggiCF, leggiTarga, carControllo,
+leggiCF, leggiTarga, carControllo, mancaVeicolo,
 datiVeicolo: L => { try { const v = dati().veicoli.find(x => String(x.lettera) === String(L)); return v ? { targa: v.targa || '', marca: v.marca || '' } : null; } catch (e) { return null; } }
 };
 RS.procedura = P;

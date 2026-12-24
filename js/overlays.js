@@ -32,10 +32,10 @@ else { RS.scene.gGuides.innerHTML = ''; }
 RS.ui && RS.ui.toast && RS.ui.toast(this.enabled ? 'Righelli attivi — trascina dal righello per creare una guida' : 'Righelli nascosti');
 },
 _rect() { return RS.scene.svg.getBoundingClientRect(); },
-xToPx(worldX) { const r = this._rect(), v = RS.scene.view; return (worldX - v.x) / v.w * r.width; },
-yToPx(worldY) { const r = this._rect(), v = RS.scene.view; return (worldY - v.y) / v.h * r.height; },
-pxToX(clientX) { const r = this._rect(), v = RS.scene.view; return v.x + (clientX - r.left) / r.width * v.w; },
-pxToY(clientY) { const r = this._rect(), v = RS.scene.view; return v.y + (clientY - r.top) / r.height * v.h; },
+xToPx(worldX) { const r = this._rect(), m = RS.scene.svg.getScreenCTM(); return worldX * m.a + m.e - r.left; },
+yToPx(worldY) { const r = this._rect(), m = RS.scene.svg.getScreenCTM(); return worldY * m.d + m.f - r.top; },
+pxToX(clientX) { const m = RS.scene.svg.getScreenCTM(); return (clientX - m.e) / m.a; },
+pxToY(clientY) { const m = RS.scene.svg.getScreenCTM(); return (clientY - m.f) / m.d; },
 _niceStep(mPerPx) {
 const target = 70 * mPerPx;
 const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
@@ -44,11 +44,11 @@ return 1000;
 },
 drawTicks() {
 if (!this.enabled) return;
-const r = this._rect(), v = RS.scene.view;
+const r = this._rect(), ctm = RS.scene.svg.getScreenCTM();
+if (!ctm || !ctm.a || !r.width) return;
 const dpr = window.devicePixelRatio || 1;
-const mPerPx = v.w / r.width;
-const step = this._niceStep(mPerPx);
-const css = getComputedStyle(document.documentElement);
+const step = this._niceStep(1 / ctm.a);
+const css = getComputedStyle(document.body);
 const ink = (css.getPropertyValue('--rul-ink') || '#9aa4b2').trim();
 const bg = (css.getPropertyValue('--rul-bg') || '#0b0f14').trim();
 const wpx = r.width, hpx = 22;
@@ -57,7 +57,7 @@ this.cTop.style.width = wpx + 'px'; this.cTop.style.height = hpx + 'px';
 let c = this.cTop.getContext('2d'); c.scale(dpr, dpr);
 c.fillStyle = bg; c.fillRect(0, 0, wpx, hpx);
 c.fillStyle = ink; c.strokeStyle = ink; c.font = '9px system-ui,sans-serif'; c.textBaseline = 'alphabetic';
-const x0 = Math.floor(v.x / step) * step, x1 = v.x + v.w;
+const x0 = Math.floor(this.pxToX(r.left) / step) * step, x1 = this.pxToX(r.right);
 for (let mx = x0; mx <= x1; mx += step) {
 const px = this.xToPx(mx);
 if (px < 0 || px > wpx) continue;
@@ -71,8 +71,8 @@ this.cLeft.style.width = lw + 'px'; this.cLeft.style.height = lh + 'px';
 c = this.cLeft.getContext('2d'); c.scale(dpr, dpr);
 c.fillStyle = bg; c.fillRect(0, 0, lw, lh);
 c.fillStyle = ink; c.strokeStyle = ink; c.font = '9px system-ui,sans-serif';
-const stepY = this._niceStep(v.h / r.height);
-const y0 = Math.floor(v.y / stepY) * stepY, y1 = v.y + v.h;
+const stepY = step;
+const y0 = Math.floor(this.pxToY(r.top) / stepY) * stepY, y1 = this.pxToY(r.bottom);
 for (let my = y0; my <= y1; my += stepY) {
 const py = this.yToPx(my);
 if (py < 0 || py > lh) continue;
@@ -145,13 +145,13 @@ this._drag = null;
 if (d.mode === 'new') {
 RS.scene.guides[d.axis].push(d.ghost);
 }
-RS.scene.snapshot();
+RS.scene.fissaAltro(); RS.scene.emit('change');
 this.drawGuides();
 },
-_remove(axis, idx) { RS.scene.guides[axis].splice(idx, 1); RS.scene.snapshot(); this.drawGuides(); },
+_remove(axis, idx) { RS.scene.guides[axis].splice(idx, 1); RS.scene.fissaAltro(); RS.scene.emit('change'); this.drawGuides(); },
 clearGuides() {
 if (!RS.scene.guides.v.length && !RS.scene.guides.h.length) return;
-RS.scene.guides = { v: [], h: [] }; RS.scene.snapshot(); this.drawGuides();
+RS.scene.guides = { v: [], h: [] }; RS.scene.fissaAltro(); RS.scene.emit('change'); this.drawGuides();
 RS.ui && RS.ui.toast && RS.ui.toast('Guide cancellate');
 }
 };

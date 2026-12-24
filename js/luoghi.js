@@ -83,7 +83,7 @@ return locale('readwrite', st => st.delete(id));
 daTavola(nome) {
 const S = RS.scene, m = S.meta || {};
 const elementi = JSON.parse(JSON.stringify(S.elements.filter(e => delLuogo(e) && !e.inc)))
-.map(e => { delete e.gid; return e; });
+.map(e => { delete e.gid; delete e.urtato; delete e.urtatoDa; return e; });
 const lettere = new Set(S.elements.filter(e => e.letter).map(e => String(e.letter).toUpperCase()));
 const RX = /^\s*([A-Za-z]{1,3})\s*(?:→|->|–|-)\s*([A-Za-z]{1,3})\b/;
 const misure = (S.misure || []).filter(x => {
@@ -175,7 +175,7 @@ body.innerHTML =
                  <small>${escH([x.localita && x.localita !== x.nome ? x.localita : '', x.count + ' oggetti', x.savedAt ? new Date(x.savedAt).toLocaleDateString('it-IT') : '', x.salvatoDa].filter(Boolean).join(' · '))}${dist(x._d)}</small>
                  ${file ? `<small>${x.file ? '📁 ' + escH(x.file) : '⚠ solo in questo browser: salvalo nella cartella per gli altri'}</small>` : ''}</div>
                <div class="lg-az">
-                 <button class="mini" data-lg-usa="${escH(x.id)}" style="background:var(--accent);border-color:var(--accent);color:#fff">Usa</button>
+                 <button class="mini" data-lg-usa="${escH(x.id)}" style="background:#2f6ad6;border-color:#2f6ad6;color:#fff">Usa</button>
                  ${file ? (x.file ? '' : `<button class="mini" data-lg-cart="${escH(x.id)}" title="Salvalo come file nella cartella condivisa">📁</button>`)
 : `<button class="mini" data-lg-esp="${escH(x.id)}" title="Esporta in un file, da importare su un altro dispositivo">⬇</button>`}
                  <button class="mini danger" data-lg-del="${escH(x.id)}" title="${file && x.file ? 'Togli dall\'elenco di questo PC (il file resta nella cartella)' : 'Elimina dalla libreria'}">🗑</button>

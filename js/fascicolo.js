@@ -74,7 +74,8 @@ return operazione('readwrite', st => {
 const r = st.openKeyCursor ? st.openKeyCursor() : st.openCursor();
 r.onsuccess = () => {
 const c = r.result; if (!c) return;
-if (!usate().has(c.key)) st.delete(c.key);
+const u = usate(); if (!u) return;
+if (!u.has(c.key)) st.delete(c.key);
 c.continue();
 };
 });

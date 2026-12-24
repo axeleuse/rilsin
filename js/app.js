@@ -1,10 +1,89 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 287;
-RS.DATA_BUILD = '2026-12-19';
+RS.BUILD = 301;
+RS.DATA_BUILD = '2026-12-24';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 301, data: '2026-12-24', voci: [
+'Ostacolo urtato: nelle proprietà si sceglie il veicolo che l\'ha colpito (se è uno solo si imposta da sé). Per palo, albero, cartello… le misure guidate chiedono, dopo i capisaldi, anche le distanze fra l\'ostacolo e i due punti più vicini di quel veicolo. Finiscono nel verbale.',
+'Misure guidate: la piantina è larga quanto lo schermo e il veicolo si vede molto più grande, senza la lettera sopra. Il punto da misurare ha la targhetta rossa, il caposaldo sta dalla parte giusta, marca e targa si leggono intere. Per base, punti P e ostacoli si vede quello che c\'è intorno.',
+'Autodiagnosi: 117 prove.'
+] },
+{ build: 300, data: '2026-12-24', voci: [
+'Ostacolo urtato: palo, albero, paracarro, cartello, guard-rail, muro, edificio… hanno nelle proprietà la spunta «Urtato nel sinistro». Sul disegno compare il contorno rosso tratteggiato, in legenda e nel verbale «ostacolo urtato». I simboli prendono anche il loro punto P, da misurare come gli altri.',
+'Monopattino: nella scheda dei coinvolti c\'è l\'assicurazione. Compagnia e polizza risultano mancanti solo per i sinistri dal 16 luglio 2026, il contrassegno dal 17 maggio 2026, da quando sono obbligatori.',
+'Autodiagnosi: 116 prove.'
+] },
+{ build: 299, data: '2026-12-24', voci: [
+'Cono, paracarro, dissuasore, cestino e idrante restano sempre dritti, anche se si ruotano.'
+] },
+{ build: 298, data: '2026-12-24', voci: [
+'Animale: nelle proprietà si sceglie la specie (cane, gatto, cinghiale, capriolo o cervo, cavallo, bovino) e da che parte è rivolto. La grandezza è quella tipica e si può cambiare. Senza specie indicata, e nelle tavole già salvate, compare un\'impronta.',
+'Corretto: cambiando il tipo di un simbolo già rilevato (per esempio da macchia di sangue a olio), anche il nome del suo punto P si aggiorna.'
+] },
+{ build: 297, data: '2026-12-24', voci: [
+'Punto d\'investimento: una croce, il cui centro è il punto. La stella resta al punto d\'urto.',
+'Palo, cono, paracarro, dissuasore, cestino e idrante hanno ognuno la sua sagoma: prima erano quasi tutti cerchi e in bianco e nero non si distinguevano.',
+'Bicicletta a terra, animale, monopattino e macchie nel cerchio e nel rettangolo ridisegnati.',
+'Margini della strada riconoscibili anche in bianco e nero: fosso con i tratti di scarpata, banchina con la ghiaia, spartitraffico con cordolo ed erba.'
+] },
+{ build: 296, data: '2026-12-24', voci: [
+'Scheda del monopattino coinvolto: tolte la carta di circolazione e la prima immatricolazione, come per il velocipede.'
+] },
+{ build: 295, data: '2026-12-24', voci: [
+'Monopattino: «Contrassegno» al posto di «Targa» nelle proprietà, nella scheda dei coinvolti, nel verbale e nello scambio dati.'
+] },
+{ build: 294, data: '2026-12-24', voci: [
+'Moto, biciclette e monopattini: la lettera sta di fianco al mezzo, legata da un filo, e non copre più il disegno. Si mette dal lato libero dai numeri dei punti.',
+'Velocipedi e carrozzine: nelle proprietà non si chiede più la targa. Nella scheda del velocipede coinvolto non ci sono più targa, carta di circolazione e immatricolazione.',
+'Autodiagnosi: 114 prove.'
+] },
+{ build: 293, data: '2026-12-24', voci: [
+'Intestazione e Dati del Comando: tolte le spiegazioni sopra i loghi e sotto il campo Comune.'
+] },
+{ build: 292, data: '2026-12-24', voci: [
+'Tracce più riconoscibili, anche piccole e in bianco e nero: frenata con le costolature dello pneumatico, scarrocciamento come fascia larga con le impronte della ruota di traverso, solco con i graffi del metallo.',
+'Reperti e ostacoli ridisegnati: macchie di sangue e di olio diverse fra loro, detriti, parte di veicolo, casco, targa, buca, terriccio, tombino, guard-rail, albero con il tronco, marciapiede con il cordolo. Nuovo: chiusino, in Arredo, Servizi.',
+'Pedone che cammina: nelle proprietà si sceglie il verso, o «non indicato». I pedoni delle tavole già salvate restano di fronte.',
+'Targa: nelle proprietà si scrive il numero, che compare sul disegno. Marciapiede: si sceglie da che lato sta il cordolo.',
+'Bicicletta, motocarro e trattore ridisegnati. Misure e mozzi non cambiano.',
+'Corretto: la traccia di accelerazione compariva come «scarrocciamento» nelle tabelle e negli atti.',
+'Autodiagnosi: 113 prove.'
+] },
+{ build: 291, data: '2026-12-23', voci: [
+'Logo del Comando: loghi già pronti da scegliere con un tocco (Arma dei Carabinieri, Nucleo Radiomobile, Polizia Stradale, Polizia Locale), in Dati e misure, Intestazione, e nella configurazione iniziale. Resta possibile metterne uno dal dispositivo, o nessuno.',
+'Veicoli più curati: fari e fanali seguono la curva della carrozzeria e non escono più dal bordo (auto, furgoni, camion, autobus, anche capovolti e su un fianco). Sistemati anche le bande dell\'auto di servizio, il gancio del carro attrezzi, il pannello dell\'autocisterna, il parabrezza della cabriolet e le ruote degli autobus. Misure e punti di rilievo non cambiano.',
+'Autodiagnosi: 112 prove.'
+] },
+{ build: 290, data: '2026-12-23', voci: [
+'Telefono, iPhone e browser: tavole salvate, versioni e foto di sfondo stanno nella memoria grande del dispositivo, non più nei 5 MB del browser che si riempivano con poche foto. Le tavole che ci sono già si spostano da sole alla prima apertura; quelle vecchie si tolgono solo dopo aver controllato che la copia sia identica.',
+'Salva conferma solo quando la tavola è scritta davvero. Tavola e foto si scrivono insieme: se qualcosa va storto resta com\'era e un avviso lo dice.',
+'Informazioni, Memoria: lo spazio ancora disponibile.',
+'Autodiagnosi: 110 prove.'
+] },
+{ build: 289, data: '2026-12-23', voci: [
+'Annulla completo: insieme al disegno torna indietro anche ciò che gli sta attorno, cioè registro delle misure, intestazione, guide, area di stampa e scala. Cambiando la lettera di un caposaldo e annullando, tornano giuste anche le misure. I dati dei coinvolti e le foto restano fuori: un Annulla non li cancella.',
+'Stampa su più fogli A4: in Stampa, «Su più fogli A4, se il disegno non ci sta». Una scena lunga resta alla scala scelta e si divide su più fogli con una fascia in comune di 12 mm, che dicono a quale foglio si uniscono. Legenda, dati e firme sul primo. Sulla tavola si vedono le cornici numerate.',
+'Prima di stampare la planimetria, del verbale e del fascicolo completo un avviso elenca i dati essenziali che mancano (data, luogo, comune, operatore, base misurata): «Compila» porta al campo, oppure si prosegue lo stesso.',
+'Veicoli nuovi con colori diversi fra loro; taxi, forze dell\'ordine e mezzi di soccorso tengono il loro.',
+'I comandi rapidi sopra l\'oggetto selezionato si mettono dove non coprono altri veicoli, capisaldi e punti.',
+'Pagina iniziale: «Procedura guidata» e «Genera disegno» in evidenza, le altre voci più compatte.',
+'PC, finestre sotto i 1280 punti: Salva, Misure e Stampa tengono il nome; «Nuova tavola» è nel menu Altro.',
+'Autodiagnosi: 110 prove.'
+] },
+{ build: 288, data: '2026-12-23', voci: [
+'Versioni precedenti: riaprendo la versione di un\'altra tavola, Salva chiede il nome e fa una tavola nuova. Prima poteva finire sopra la tavola aperta in quel momento.',
+'Memoria del telefono quasi piena: la foto di sfondo non sparisce più dalla copia di sicurezza automatica.',
+'Duplica e Incolla: ogni copia ha la sua lettera o il suo numero (prima un caposaldo duplicato restava «A» come l\'originale, e le misure diventavano ambigue; un veicolo restava senza lettera). Gruppi, frenate e quote copiati non restano legati agli originali; targa e conducente non si copiano. Con Taglia e Incolla resta tutto com\'era.',
+'Tastiera del PC: con una finestra o il menu iniziale aperti, Canc, frecce, R e incolla non toccano più il disegno che sta sotto; Esc chiude la finestra. Gli oggetti bloccati non si spostano con le frecce e non si eliminano con Canc.',
+'Selezionando un oggetto con la mano poco ferma non si sposta più da solo. Lo scorrimento laterale del touchpad non ingrandisce più.',
+'Tavola nuova sempre in scala e con tutti i livelli visibili, anche se quella di prima era fuori scala o aveva livelli nascosti. Guide e area di stampa spostate contano come modifiche da salvare.',
+'Un file .json che non è una tavola non svuota più il disegno aperto. Misure negative o zero non sono accettate. Un doppio clic nello stesso punto non crea più tracce invisibili.',
+'Ricostruzione, pedone: «Dal disegno» riconosce anche le persone a terra (supina, prona, motociclista, ciclista, bambino).',
+'Aspetto chiaro: avvisi, esiti e scritte secondarie più leggibili (il giallo sul bianco quasi non si vedeva). Telefono: campi e caselle delle proprietà più grandi da toccare. Righelli con i colori dell\'aspetto scelto e al posto giusto dopo aver ridimensionato la finestra.',
+'Autodiagnosi: 107 prove.'
+] },
 { build: 287, data: '2026-12-19', voci: [
 'Stalli di sosta visibili anche fuori dalla strada: prima erano solo righe bianche e sulla tavola bianca (un parcheggio a lato della strada) sparivano, anche in stampa. Ora hanno il fondo d\'asfalto con le righe bianche. Per gli stalli dipinti sulla carreggiata, nelle proprietà, Fondo: «Trasparente». In bianco e nero tecnico diventano come le strade: fondo bianco, bordo e righe neri (anche quelli a spina).',
 'Autodiagnosi: 105 prove.'
@@ -411,6 +490,7 @@ RS.storage.leggiPostazione();
 window.addEventListener('keydown', e => {
 const tag = e.target.tagName;
 if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+if (RS.tools.tavolaCoperta() && !((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) return;
 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? RS.scene.redo() : RS.scene.undo(); }
 else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); RS.scene.redo(); }
 else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); RS.ui.action(e.shiftKey ? 'salva-come' : 'salva', null); }
@@ -426,16 +506,8 @@ RS.ui.toast((e.key.toLowerCase()==='x'?'Tagliati ':'Copiati ') + RS.tools._clip.
 }
 else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && RS.tools._clip && RS.tools._clip.length) {
 e.preventDefault();
-const newIds = [];
-RS.tools._clip.forEach(o => {
-const c = JSON.parse(JSON.stringify(o)); delete c.id; delete c.gid;
-if (c.pts) c.pts = c.pts.map(p => { const q = { x: p.x+1, y: p.y+1 }; if (p.aid != null) { q.aid = p.aid; q.alx = p.alx; q.aly = p.aly; } return q; });
-else { c.x = (c.x||0)+1; c.y = (c.y||0)+1; }
-if (c.type === 'vehicle') c.label = '';
-newIds.push(RS.scene.add(c, false).id);
-});
-RS.scene.snapshot(); RS.scene.select(newIds);
-RS.ui.toast('Incollati ' + newIds.length + ' oggetti');
+const n = RS.tools.copiaOggetti(RS.tools._clip, 1, 1).length;
+RS.ui.toast('Incollati ' + n + (n === 1 ? ' oggetto' : ' oggetti'));
 }
 else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
 e.preventDefault();
@@ -493,6 +565,7 @@ RS.scene.fit();
 try { RS.storage.togliDati().catch(() => {}); } catch (e) {}
 RS.ui._ready = true; RS.ui.markClean();
 RS.home.start();
+if (RS.storage.statoMemoria().guasto) setTimeout(() => RS.ui.toast('Le tavole salvate non sono raggiungibili in questo momento: chiudi e riapri RILSIN. Non sono state cancellate.', 12000), 5000);
 setTimeout(() => { try { RS.ui.avvisoDatiPersonali(); } catch (e) {} }, 2500);
 const controlloDati = () => {
 let ult = 0; try { ult = new Date(localStorage.getItem('rilsin:privacyControllo') || 0).getTime() || 0; } catch (e) {}
@@ -554,6 +627,7 @@ fr.onload = () => consegna(prop, fr.result); fr.readAsDataURL(b);
 preloadImg('logocc.png', 'logoCC');
 preloadImg('emblema.png', 'emblema');
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-else boot();
+const avvia = () => RS.storage.avviaMemoria().catch(() => {}).then(boot);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', avvia);
+else avvia();
 })(window.RS = window.RS || {});

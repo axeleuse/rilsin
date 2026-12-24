@@ -94,14 +94,7 @@ const S = RS.scene, clip = RS.tools._clip; if (!clip || !clip.length) return;
 let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
 clip.forEach(o => { const b = RS.elements.bounds(o); if (b) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); } });
 const p = S.snap(w), dx = x0 > x1 ? 1 : p.x - (x0 + x1) / 2, dy = x0 > x1 ? 1 : p.y - (y0 + y1) / 2;
-const nuovi = clip.map(o => {
-const c = JSON.parse(JSON.stringify(o)); delete c.id; delete c.gid;
-if (c.pts) c.pts = c.pts.map(q => { const n = { x: +(q.x + dx).toFixed(3), y: +(q.y + dy).toFixed(3) }; if (q.aid != null) { n.aid = q.aid; n.alx = q.alx; n.aly = q.aly; } return n; });
-else { c.x = +((c.x || 0) + dx).toFixed(3); c.y = +((c.y || 0) + dy).toFixed(3); }
-if (c.type === 'vehicle') c.label = '';
-return S.add(c, false).id;
-});
-S.snapshot(); S.select(nuovi);
+const nuovi = RS.tools.copiaOggetti(clip, dx, dy);
 RS.ui.toast('Incollati ' + nuovi.length + (nuovi.length === 1 ? ' oggetto' : ' oggetti'));
 },
 inserisci(cat, def, w) {

@@ -149,15 +149,17 @@ setTimeout(() => { if (!this.h.classList.contains('show')) this.h.hidden = true;
 if (this.w) { this.w.hidden = true; this.w.classList.remove('show'); }
 },
 buildMenu() {
-const cs = cards().map(c =>
-`<button class="home-card${c.hot ? ' hot' : ''}" data-home="${c.act}">
+const forma = c => c.hot ? ' hot' : c.act === 'procedura' || c.act === 'nuovo' ? ' grande' : ' breve';
+const card = c =>
+`<button class="home-card${forma(c)}${c.act === 'procedura' ? ' prima' : ''}" data-home="${c.act}"${forma(c) === ' breve' ? ` title="${c.d}"` : ''}>
            <span class="hc-ic${c.mini ? ' hc-mini' : ''}">${c.mini ? `<img src="${c.mini}" alt="">` : c.icon}</span>
            <span class="hc-txt">
              <span class="hc-t">${c.t}${c.hot ? '<span class="hc-badge">bozza</span>' : ''}</span>
              <span class="hc-d">${c.d}</span>
            </span>
            <span class="hc-go">›</span>
-         </button>`).join('');
+         </button>`;
+const cc = cards(), gruppo = f => cc.filter(c => forma(c) === f).map(card).join('');
 this.h.innerHTML =
 `<div class="home-tricolor"><span></span><span></span><span></span></div>
          <div class="home-wrap">
@@ -170,7 +172,9 @@ this.h.innerHTML =
            </header>
            <div class="home-div"></div>
            <div class="home-q">Cosa vuoi fare?</div>
-           <div class="home-grid">${cs}</div>
+           ${gruppo(' hot')}
+           <div class="home-grid home-grandi">${gruppo(' grande')}</div>
+           <div class="home-grid home-brevi">${gruppo(' breve')}</div>
            <div class="home-bozze" id="homeBozze" hidden></div>
            <footer class="home-foot">
              <span class="home-ver"><span class="riga">RILSIN versione ${RS.versioneEstesa ? RS.versioneEstesa() : (RS.VERSION || '1.0')}</span><span class="riga">Powered by ${RS.AUTORE || ''}</span></span>

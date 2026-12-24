@@ -230,8 +230,8 @@ const SEGNALETICA = [
 const TRACCE = [
 { id: 'schizzo',    nome: 'Schizzo a mano',    tool: 'freehand', color: '#3a3a3a', width: 0.12 },
 { id: 'frenata',    nome: 'Traccia di frenata', tool: 'skid',     color: '#202020', width: 0.18, dashed:false },
-{ id: 'scarroc',    nome: 'Scarrocciamento',   tool: 'skid',     color: '#5a3a10', width: 0.14, dashed:true },
-{ id: 'accel',      nome: 'Traccia di accelerazione', tool: 'skid',     color: '#404040', width: 0.12, dashed:true },
+{ id: 'scarroc',    nome: 'Scarrocciamento',   tool: 'skid',     color: '#5a3a10', width: 0.30, dashed:true },
+{ id: 'accel',      nome: 'Traccia di accelerazione', tool: 'skid',     color: '#404040', width: 0.12, dashed:true, stile: 'accel' },
 { id: 'solco',      nome: 'Solco / abrasione', tool: 'skid',     color: '#5b5b5b', width: 0.22, stile: 'solco', nota: 'solco / abrasione' },
 { id: 'percorso',   nome: 'Percorso del veicolo', tool: 'path',     color: '#2f6fed', width: 0.10, dashed:true, arrow:true },
 { id: 'misura',     nome: 'Quota / misura',    tool: 'measure',  color: '#c0392b' },
@@ -246,7 +246,7 @@ const SIMBOLI = [
 { id: 'macchiac',   nome: 'Macchia nel cerchio', tool: 'symbol', sym: 'macchia_c', size: 1.2, color: '#9b1010' },
 { id: 'macchiar',   nome: 'Macchia nel rettangolo', tool: 'symbol', sym: 'macchia_r', size: 1.2, color: '#3a3a3a' },
 { id: 'quiete',     nome: 'Posizione di quiete', tool: 'symbol', sym: 'quiete',   size: 1.0, color: '#0a7' },
-{ id: 'pedone',     nome: 'Pedone',            tool: 'symbol', sym: 'pedone',   size: 0.5, color: '#1b4f9c' },
+{ id: 'pedone',     nome: 'Pedone',            tool: 'symbol', sym: 'pedone',   size: 0.6, verso: 'dx', color: '#1b4f9c' },
 { id: 'cadavere',   nome: 'Cadavere',          tool: 'symbol', sym: 'cadavere', size: 1.7, color: '#222' },
 { id: 'pers_supina', nome: 'Persona supina',     tool: 'symbol', sym: 'persona', posa: 'supina',  size: 1.75, color: '#2f4f7f' },
 { id: 'pers_prona',  nome: 'Persona prona',      tool: 'symbol', sym: 'persona', posa: 'prona',   size: 1.75, color: '#2f4f7f' },
@@ -256,6 +256,12 @@ const SIMBOLI = [
 { id: 'pers_bici',   nome: 'Ciclista a terra',   tool: 'symbol', sym: 'persona', posa: 'bici',    size: 1.75, color: '#1f7a4d' },
 { id: 'pers_bimbo',  nome: 'Bambino a terra',    tool: 'symbol', sym: 'persona', posa: 'bambino', size: 1.15, color: '#d35400' },
 { id: 'animale',    nome: 'Animale',           tool: 'symbol', sym: 'animale',  size: 1.0, color: '#6b4423' },
+{ id: 'an_cane',      nome: 'Cane',      tool: 'symbol', sym: 'animale', size: 0.9, color: '#8a5a2b' },
+{ id: 'an_gatto',     nome: 'Gatto',     tool: 'symbol', sym: 'animale', size: 0.6, color: '#6f6f72' },
+{ id: 'an_cinghiale', nome: 'Cinghiale', tool: 'symbol', sym: 'animale', size: 1.3, color: '#4b3a2c' },
+{ id: 'an_capriolo',  nome: 'Capriolo / cervo', tool: 'symbol', sym: 'animale', size: 1.3, color: '#a5692f' },
+{ id: 'an_cavallo',   nome: 'Cavallo',   tool: 'symbol', sym: 'animale', size: 2.3, color: '#7a4a24' },
+{ id: 'an_bovino',    nome: 'Bovino',    tool: 'symbol', sym: 'animale', size: 2.3, color: '#f0ede4' },
 { id: 'sangue',     nome: 'Macchia di sangue', tool: 'symbol', sym: 'blob',     size: 0.6, color: '#9b1010' },
 { id: 'olio',       nome: 'Olio / liquidi',    tool: 'symbol', sym: 'blob',     size: 0.6, color: '#3a3a3a' },
 { id: 'frammenti',  nome: 'Frammenti',         tool: 'symbol', sym: 'debris',   size: 0.8, color: '#7a5a20' },
@@ -264,9 +270,9 @@ const SIMBOLI = [
 { id: 'liquidi',    nome: 'Liquido radiatore', tool: 'symbol', sym: 'blob',     size: 0.6, color: '#2f8f5f' },
 { id: 'detrito',    nome: 'Oggetto disperso',  tool: 'symbol', sym: 'object',   size: 0.5, color: '#555' },
 { id: 'buca',       nome: 'Buca / dissesto',   tool: 'symbol', sym: 'hole',     size: 0.6, color: '#333' },
-{ id: 'biciterra',  nome: 'Bicicletta a terra',tool: 'symbol', sym: 'biciterra',size: 1.6, color: '#333' },
+{ id: 'biciterra',  nome: 'Bicicletta a terra',tool: 'symbol', sym: 'biciterra',size: 1.6, color: '#2aa3a3' },
 { id: 'casco',      nome: 'Casco',             tool: 'symbol', sym: 'casco',    size: 0.45, color: '#c33' },
-{ id: 'targa',      nome: 'Targa',             tool: 'symbol', sym: 'targa',    size: 0.5, color: '#222' }
+{ id: 'targa',      nome: 'Targa',             tool: 'symbol', sym: 'targa',    size: 0.8, color: '#222' }
 ];
 const FISSI = [
 { id: 'caposaldo',  nome: 'Caposaldo',         tool: 'symbol', sym: 'caposaldo', size: 0.6, color: '#b00', letter:'A' },
@@ -276,6 +282,7 @@ const FISSI = [
 { id: 'delineatore',nome: 'Delineatore',       tool: 'symbol', sym: 'delineatore',size: 0.3, color: '#d33' },
 { id: 'idrante',    nome: 'Idrante',           tool: 'symbol', sym: 'idrante',   size: 0.4, color: '#c33' },
 { id: 'tombino',    nome: 'Tombino',           tool: 'symbol', sym: 'tombino',   size: 0.6, color: '#555' },
+{ id: 'chiusino',   nome: 'Chiusino',          tool: 'symbol', sym: 'tombino',   size: 0.6, color: '#555' },
 { id: 'fermata',    nome: 'Fermata bus',       tool: 'symbol', sym: 'fermata',   size: 0.6, color: '#06c' },
 { id: 'distributore',nome: 'Distributore',     tool: 'symbol', sym: 'distributore',size: 1.2, color: '#e05a2b' },
 { id: 'chilometrica',nome: 'Progressiva chilometrica', tool:'symbol', sym: 'chilometrica',size: 1.6, color: '#1a6d2f', text: 'km 0+000' },
@@ -297,7 +304,8 @@ const ANNOTA = [
 { id: 'scalagraf',  nome: 'Scala grafica',     tool: 'graphscale',  size: 10 }
 ];
 const TUTTI = [].concat(VEICOLI, STRADE, CURVE, INCROCI, SEGNALETICA, TRACCE, SIMBOLI, FISSI, ANNOTA);
-const VARIANTI = { blob: ['sangue', 'olio', 'liquidi'], debris: ['frammenti', 'vetri'] };
+const VARIANTI = { blob: ['sangue', 'olio', 'liquidi'], debris: ['frammenti', 'vetri'],
+animale: ['animale', 'an_cane', 'an_gatto', 'an_cinghiale', 'an_capriolo', 'an_cavallo', 'an_bovino'] };
 function scheda(gruppi) {
 const out = [];
 gruppi.forEach(([sec, voci]) => voci.forEach(v => {
@@ -350,7 +358,7 @@ const PALETTE = [
 { id: 'simboli', nome: 'Sinistro', type: 'tool', items: scheda([
 ['Punti del sinistro', ['urto', 'investim', 'quiete']],
 ['Tracce e movimento', ['frenata', 'scarroc', 'accel', 'solco', 'percorso', 'freccia']],
-['Persone e animali', ['pedone', { id: 'pers_supina', etichetta: 'Persona a terra' }, 'cadavere', 'animale']],
+['Persone e animali', ['pedone', { id: 'pers_supina', etichetta: 'Persona a terra' }, 'cadavere', { id: 'animale', etichetta: 'Animale' }]],
 ['Macchie e liquidi', [{ id: 'sangue', etichetta: 'Macchia' }, 'macchiac', 'macchiar']],
 ['Detriti e oggetti a terra', [{ id: 'frammenti', etichetta: 'Detriti' }, 'partescocca', 'detrito', 'casco', 'targa', 'biciterra']],
 ['Fondo stradale', ['terriccio', 'buca']]]) },
@@ -363,7 +371,7 @@ const PALETTE = [
 ['Pali e impianti', ['palo', 'telecamera', 'sos', 'chilometrica', 'delineatore']],
 ['Segnalazione del sinistro e cantieri', ['triangolo', 'cono', 'freccialum', 'pmv']],
 ['Ostacoli e dissuasori', ['paracarro', 'dissuasore']],
-['Servizi', ['fermata', 'distributore', 'idrante', 'tombino', 'panchina', 'cestino']]]) },
+['Servizi', ['fermata', 'distributore', 'idrante', 'tombino', 'chiusino', 'panchina', 'cestino']]]) },
 { id: 'annota', nome: 'Misure e note', type: 'tool', items: scheda([
 ['Rilievo', ['caposaldo', 'misura', 'angolo']],
 ['Schizzo e testo', ['schizzo', 'testo']],

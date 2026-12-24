@@ -319,6 +319,7 @@ this.toast('✓ Sfondo ritagliato (Annulla per tornare indietro)', 3500);
 img.src = e.href;
 },
 immagineCondivisa(dataUrl) {
+if (!this._ready) { setTimeout(() => this.immagineCondivisa(dataUrl), 150); return; }
 const gmaps = this._sfondoGmaps;
 const m = el('sceltaModal');
 if (m && !m.hidden) { const a = m.querySelector('.scelta-annulla'); if (a) a.click(); }
@@ -458,10 +459,10 @@ case 'esporta-json': RS.storage.exportFile().then(() => this.toast('Tavola espor
 case 'apri': this.openDialog(); break;
 case 'dati': this.openData(); break;
 case 'verifica': this._dataTab = 'verifica'; this.openData(); break;
-case 'atto': RS.exportUtil.attoMisure(); break;
-case 'completo': this.apriCompleto(); break;
+case 'atto': this.avvisoDati('Apri comunque il verbale').then(ok => { if (ok) RS.exportUtil.attoMisure(); }); break;
+case 'completo': this.avvisoDati('Prosegui comunque').then(ok => { if (ok) this.apriCompleto(); }); break;
 case 'luoghi': RS.luoghi.apri(); break;
-case 'atto-word': RS.exportUtil.attoMisureWord(); this.toast('Atto delle misure esportato in Word (.doc)'); break;
+case 'atto-word': this.avvisoDati('Esporta comunque').then(ok => { if (!ok) return; RS.exportUtil.attoMisureWord(); this.toast('Atto delle misure esportato in Word (.doc)'); }); break;
 case 'fascicolo': RS.fascicolo.open('editor'); break;
 case 'coinvolti': RS.coinvolti.apri(); break;
 case 'aiuti': {
@@ -616,7 +617,7 @@ nuovaTavola() {
 const S = RS.scene;
 this._releaseLock(); this._uscitaSolaLettura();
 S.clear(); delete RS.storage.currentId; RS.storage.currentName = ''; RS.storage.staccaFile(); S.meta = {}; S.applyMetaDefaults();
-this.applyTemplate(); RS.storage.clearAutosave(); this.markClean(); this.updateStatus();
+this.applyTemplate(); S.azzeraStoria(); RS.storage.clearAutosave(); this.markClean(); this.updateStatus();
 S.gOverlay.querySelectorAll('.preview').forEach(n => n.remove());
 this._tvChiusa = false; this.aggiornaVuota();
 },
@@ -627,7 +628,7 @@ const tm = t.meta || {};
 S.meta = {}; if (tm.comando) S.meta.comando = tm.comando; if (tm.comando2) S.meta.comando2 = tm.comando2; if (tm.stazione) S.meta.stazione = tm.stazione;
 S.applyMetaDefaults();
 if (t.scaleDenom) S.scaleDenom = t.scaleDenom;
-S.printOpts = Object.assign({}, t.printOpts || {}); ['centroFoglio', 'dettaglio'].forEach(k => delete S.printOpts[k]);
+S.printOpts = Object.assign({}, t.printOpts || {}); ['centroFoglio', 'dettaglio', 'piuFogli'].forEach(k => delete S.printOpts[k]);
 if (S.printOpts.senzaBozza) { delete S.printOpts.senzaBozza; delete S.printOpts.stato; }
 S.emit('view');
 },
@@ -637,7 +638,8 @@ if (RS.storage.fileDisponibile()) return this._apriFileDialog();
 return this._apriDalBrowser();
 },
 async _apriDalBrowser() {
-const ST = RS.storage, list = ST.list(), vers = ST.versions();
+const ST = RS.storage; await ST.allinea().catch(() => {});
+const list = ST.list(), vers = ST.versions();
 const quando = t => t.salvataIl ? quandoBreve(t.salvataIl) : '';
 const ordinate = list.map((t, i) => ({ t, i })).sort((a, b) => String(b.t.salvataIl || '').localeCompare(String(a.t.salvataIl || '')) || b.i - a.i);
 const MOSTRA = 10;
@@ -679,17 +681,19 @@ d: ((v.doc && v.doc.nome) ? '«' + v.doc.nome + '» · ' : '') + ((v.doc && v.do
 });
 if (!kv) return;
 const vi = +kv.slice(1);
-if (await this.confermaSostituzione('ripristinare la versione del ' + new Date(vers[vi].ts).toLocaleString('it-IT')) && ST.restoreVersion(vi))
+if (await this.confermaSostituzione('ripristinare la versione del ' + new Date(vers[vi].ts).toLocaleString('it-IT')) && (await ST.prepara(vers[vi].doc).catch(() => {}), ST.restoreVersion(vi)))
 this.toast('Ripristinata la versione del ' + new Date(vers[vi].ts).toLocaleString('it-IT'));
 return;
 }
 const t = list[+k.slice(1)]; if (!t) return;
 if (!(await this.confermaSostituzione('aprire «' + t.nome + '»'))) return;
+try { await ST.prepara(t); } catch (e) { this.toast('Immagini della tavola non leggibili: ' + (e && e.message || e), 5000); }
 ST.open(t.id); ST.currentName = t.nome; ST.staccaFile();
 this.markClean(); this.updateStatus(); this.toast('Aperta: ' + t.nome);
 },
 async _eliminaDalBrowser() {
-const ST = RS.storage, list = ST.list();
+const ST = RS.storage; await ST.allinea().catch(() => {});
+const list = ST.list();
 if (!list.length) { this.toast('Non ci sono tavole salvate in questo dispositivo'); return; }
 const ordinate = list.map((t, i) => ({ t, i })).sort((a, b) => String(b.t.salvataIl || '').localeCompare(String(a.t.salvataIl || '')) || b.i - a.i);
 const testi = {}; ordinate.forEach(x => { const m = x.t.meta || {}; testi['t' + x.i] = [x.t.nome, m.localita, m.comune, m.data, m.numero].filter(Boolean).join(' '); });
@@ -707,6 +711,7 @@ if (!confirm('Eliminare DEFINITIVAMENTE la tavola «' + (t.nome || 'senza nome')
 'Non si può annullare. Se potrebbe servire ancora, annulla e fai prima «Copia di sicurezza di tutte le tavole» (in Apri) oppure Esporta la tavola.' +
 (aperta ? '\n\nÈ la tavola aperta adesso: resta sullo schermo, ma non sarà più salvata nel dispositivo.' : ''))) return;
 ST.delete(t.id);
+try { await ST.scritto(); } catch (e) { return; }
 if (aperta) { ST.currentName = ''; this.updateStatus(); }
 this.toast('Tavola «' + (t.nome || 'senza nome') + '» eliminata dal dispositivo');
 },
@@ -771,7 +776,7 @@ try {
 RS.scene.load(d);
 if (RS.fascicolo && RS.fascicolo.save) await RS.fascicolo.save();
 ST.currentId = d.id || ('t' + Date.now() + '-' + fatte);
-ultima = ST.save(d.nome || 'Tavola ripristinata'); fatte++;
+ultima = ST.save(d.nome || 'Tavola ripristinata'); await ST.scritto(); fatte++;
 } catch (e) { errori++; }
 }
 if (ultima) ST.currentName = ultima.nome;
@@ -1194,7 +1199,9 @@ if (nome == null) return false;
 ST.pushVersion(true);
 if (nuova) delete ST.currentId;
 try {
+await ST.allinea();
 const d = ST.save(nome); ST.currentId = d.id; ST.currentName = nome;
+await ST.scritto();
 this.markClean(); this.updateStatus();
 this.vibra(30);
 if (this.serveCopia()) {
@@ -1204,7 +1211,7 @@ this.toast('✓ Tavola salvata: ' + nome + '. Ultima copia di sicurezza: ' + (s.
 } else this.toast('✓ ' + (nuova ? 'Salvata come nuova tavola: ' : 'Tavola salvata nel dispositivo: ') + nome, 2800);
 return true;
 } catch (e) {
-if (nuova) { if (prima.id) ST.currentId = prima.id; ST.currentName = prima.nome; }
+if (nuova) { if (ST.currentId && ST.currentId !== prima.id) ST.delete(ST.currentId); if (prima.id) ST.currentId = prima.id; ST.currentName = prima.nome; }
 this.avvisoSalvataggio('tavola', e);
 return false;
 }
@@ -1486,7 +1493,7 @@ m.innerHTML = `<div class="scelta-box" role="dialog" aria-modal="true">
           </div>`;
 m.hidden = false;
 const chiudi = (k) => { m.hidden = true; document.removeEventListener('keydown', esc); fine(k || null); };
-const esc = (ev) => { if (ev.key === 'Escape') chiudi(null); };
+const esc = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); chiudi(null); } };
 document.addEventListener('keydown', esc);
 m.onclick = (ev) => {
 if (ev.target === m) { chiudi(null); return; }
@@ -1570,7 +1577,7 @@ m.hidden = false;
 const campo = m.querySelector('.scelta-campo');
 const chiudi = (v) => { m.hidden = true; document.removeEventListener('keydown', tasti); fine(v); };
 const conferma = () => { const v = campo.value.trim(); if (!v) { campo.focus(); campo.classList.add('vuoto'); return; } chiudi(v); };
-const tasti = (ev) => { if (ev.key === 'Escape') chiudi(null); else if (ev.key === 'Enter' && document.activeElement === campo) { ev.preventDefault(); conferma(); } };
+const tasti = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); chiudi(null); } else if (ev.key === 'Enter' && document.activeElement === campo) { ev.preventDefault(); conferma(); } };
 document.addEventListener('keydown', tasti);
 campo.oninput = () => campo.classList.remove('vuoto');
 m.onclick = (ev) => {
@@ -1783,7 +1790,7 @@ if (!a || ((!a.elements || !a.elements.length) && !conFoto && !RS.storage.nCoinv
 RS.scene.load(a);
 if (a.bozzaId) RS.storage.togliBozza(a.bozzaId);
 RS.storage.currentName = a.autoNome || a.nome || '';
-if (a.autoId) RS.storage.currentId = a.autoId;
+if (a.autoId) RS.storage.currentId = a.autoId; else delete RS.storage.currentId;
 RS.scene.fit();
 this._dirty = true;
 setTimeout(() => this.toast('Ripreso il disegno lasciato in sospeso'), 700);
@@ -2125,7 +2132,7 @@ if (!w) this.toast('Consenti le finestre popup per aprire la guida PDF');
 _coachStepsDef() {
 return [
 { sel: null, t: 'Benvenuto in RILSIN',
-p: 'Questa mini-guida mostra i comandi principali in pochi passi. In sintesi: scegli un oggetto dalla tavolozza a sinistra e clicca sulla tavola per posizionarlo; strade, tracce e quote si tracciano trascinando. Puoi rivedere questa guida quando vuoi dal pulsante «Guida» in alto.' },
+p: 'Questa mini-guida mostra i comandi principali in pochi passi. In sintesi: scegli un oggetto dalla tavolozza a sinistra e clicca sulla tavola per posizionarlo; strade, tracce e quote si tracciano trascinando. Puoi rivedere questa guida quando vuoi dal menu «Altro», voce «Guida».' },
 { sel: ['#palette .pal-search', '#palette'], t: '1) Tavolozza degli oggetti',
 p: 'Le schede raccolgono tutto, diviso in gruppi: Veicoli, Strade (con le curve), Incroci, Segnaletica, Sinistro (urti, tracce, persone, macchie, detriti), Ambiente (edifici, verde, acqua), Arredo e Misure e note (capisaldi, quote, testo, Nord, scala, legenda). Cerca in alto, poi clicca l’oggetto e clicca sulla tavola per inserirlo.' },
 { sel: ['[data-act="sfondo"]', '#scala'], t: '2) Sfondo e scala',
@@ -2140,8 +2147,10 @@ p: 'Coinvolti: veicoli, conducenti, assicurazioni, passeggeri, pedoni e testimon
 p: 'Schermata dedicata: aggiungi le foto, scrivi le descrizioni, riordina le immagini e stampa con l’intestazione del comando e il timbro del comandante.' },
 { sel: ['[data-act="altro-menu"]', '[data-act="recon"]'], t: '7) Ricostruzione cinematica',
 p: 'Nel menu «Altro» (con schizzo, raddrizza, esportazioni, tema e guida). Calcoli di ausilio: velocità dallo spazio di frenata, spazio d’arresto, energie e velocità in curva. Ricorda: gli esiti vanno sempre verificati dall’operatore.' },
-{ sel: ['[data-act="salva"]', '[data-act="apri"]'], t: '8) Archivio condiviso',
-p: 'Salva: la tavola va nell’archivio comune a tutte le postazioni. Apri: la ritrovi con anteprima, cronologia delle versioni e blocco “in uso” per non sovrapporsi tra colleghi.' },
+{ sel: ['[data-act="salva"]', '[data-act="apri"]'], t: '8) Salva e Apri',
+p: RS.storage.useServer() ? 'Salva: la tavola va nell’archivio comune a tutte le postazioni. Apri: la ritrovi con anteprima, cronologia delle versioni e blocco “in uso” per non sovrapporsi tra colleghi.'
+: RS.storage.fileDisponibile() ? 'Salva: la prima volta scegli dove mettere il file della tavola (per esempio nella cartella condivisa), poi si aggiorna senza domande. Apri: i file usati di recente, un altro file o le versioni precedenti.'
+: 'Salva: la tavola resta in questo dispositivo. Apri: la ritrovi, insieme alle versioni precedenti. In Apri c’è anche la copia di sicurezza di tutte le tavole: conservala fuori dal dispositivo.' },
 { sel: ['[data-act="vista-menu"]', '[data-act="stampa"]'], t: '9) Vista e stampa',
 p: 'Nel menu «Vista»: griglia, foglio di stampa, aggancio, righelli, livelli, minimappa e vista pulita per gli screenshot. Con Stampa produci la planimetria in scala reale (A4), a colori o in stile tecnico in bianco e nero; da «Altro» la esporti in PNG o SVG.' },
 { sel: ['[data-act="undo"]'], t: '10) Annulla, ripeti e sicurezza',
@@ -2286,6 +2295,8 @@ el('printBody').innerHTML = (aperto && (!po.senzaBozza || po.stato !== false) ? 
              <select id="poStile"><option value="col"${po.bn ? '' : ' selected'}>A colori</option><option value="bn"${po.bn ? ' selected' : ''}>Tecnica in bianco e nero (per fotocopie)</option></select></div>
            <label class="pchk" style="grid-column:1/-1" title="Se il disegno non sta tutto nel foglio alla scala scelta: senza la spunta la scala si riduce (per esempio 1:200), con la spunta resta quella scelta e i bordi fuori dalla cornice tratteggiata non si stampano">
              <input type="checkbox" id="poScalaFissa"${po.scalaFissa ? ' checked' : ''}> Mantieni sempre la scala scelta (1:${S.scaleDenom || 100}) <span class="pchk-hint">se il disegno non ci sta, i bordi si tagliano invece di ridurre la scala</span></label>
+           ${S.fuoriScala ? '' : `<label class="pchk" style="grid-column:1/-1" title="Per le scene lunghe: la planimetria si divide su più fogli A4 con una fascia in comune per unirli, invece di ridurre la scala">
+             <input type="checkbox" id="poPiuFogli"${po.piuFogli ? ' checked' : ''}> Su più fogli A4, se il disegno non ci sta <span class="pchk-hint">resta la scala scelta (1:${S.scaleDenom || 100}); legenda, dati e firme sul primo foglio</span></label>`}
            <div class="gfield" style="grid-column:1/-1"><label>Titolo del cartiglio</label>
              <input id="poTitolo" value="${escAttr(po.titolo||'')}" placeholder="${escAttr(meta.localita || 'Planimetria del sinistro stradale')}"></div>
          </div>
@@ -2343,7 +2354,7 @@ el('printBody').innerHTML = (aperto && (!po.senzaBozza || po.stato !== false) ? 
          <div class="pv-wrap"><div class="pv-page" id="poPage"></div><div class="pv-page" id="poPage2" hidden></div></div>
          <div class="pv-note" id="poNote"></div>
          <div class="modal-actions" style="margin-top:16px">
-           <button class="mini" data-po-act="print" style="background:var(--accent);border-color:var(--accent);color:#fff">${RS.ios ? '🖨 Stampa o salva il PDF' : '🖨 Stampa ora'}</button>
+           <button class="mini" data-po-act="print" style="background:#2f6ad6;border-color:#2f6ad6;color:#fff">${RS.ios ? '🖨 Stampa o salva il PDF' : '🖨 Stampa ora'}</button>
            <button class="mini" data-po-act="reset">Ripristina tutto</button>
          </div>`;
 el('printModal').hidden = false;
@@ -2361,6 +2372,7 @@ S._foglio = undefined; S.drawGrid(); S.drawFoglio();
 el('poDisp').addEventListener('change', () => { S.printOpts = S.printOpts || {}; S.printOpts.disposizione = el('poDisp').value; salvaLayout(); this.renderPrintPreview(); });
 const rifai = () => { S._foglio = undefined; S.drawGrid(); S.drawFoglio(); const sc = el('printBody').scrollTop; this.openPrint(); el('printBody').scrollTop = sc; };
 const su = (id, ev, fn) => { if (el(id)) el(id).addEventListener(ev, fn); };
+su('poPiuFogli', 'change', () => { S.printOpts = S.printOpts || {}; if (el('poPiuFogli').checked) S.printOpts.piuFogli = true; else delete S.printOpts.piuFogli; S.emit('change'); rifai(); });
 su('poChiudiRil', 'click', () => RS.verifica.chiudi(null, () => { if (!el('printModal').hidden) rifai(); }));
 su('poSenzaScritta', 'click', () => { S.printOpts = S.printOpts || {}; S.printOpts.senzaBozza = true; S.printOpts.stato = false; S.snapshot(); rifai(); });
 const dett = fn => () => { S.printOpts = S.printOpts || {}; fn(S.printOpts); S.snapshot(); rifai(); };
@@ -2402,10 +2414,33 @@ this.renderPrintPreview();
 }));
 el('printBody').querySelectorAll('[data-po-act]').forEach(b => b.onclick = () => {
 if (b.dataset.poAct === 'reset') { S.printOpts = {}; try { localStorage.removeItem('rilsin:stampaLayout'); } catch (e) {} S._foglio = undefined; S.drawGrid(); S.drawFoglio(); this.openPrint(); return; }
-this.closePrint(); RS.exportUtil.print();
+this.closePrint(); this.avvisoDati('Stampa comunque').then(ok => { if (ok) RS.exportUtil.print(); });
 });
 },
 closePrint() { el('printModal').hidden = true; },
+datiEssenziali() {
+const S = RS.scene, m = S.meta || {}, vuoto = k => !String(m[k] || '').trim(), out = [];
+[['data', 'Data e ora del sinistro'], ['localita', 'Via o luogo del sinistro'], ['comune', 'Comune'], ['operatore', 'Operatore']].forEach(([k, t]) => { if (vuoto(k)) out.push({ k, t }); });
+if (!S.fuoriScala && S.elements.filter(e => e.letter).length >= 2) {
+const mb = m.base || {}, caps = S.elements.filter(e => e.letter).sort((a, b) => String(a.letter).localeCompare(String(b.letter)));
+const A = S.get(mb.aId) || caps[0], B = (S.get(mb.bId) !== A && S.get(mb.bId)) || caps.find(c => c !== A);
+if (A && B && !baseMisurata(A, B)) out.push({ k: 'base', t: 'Base ' + A.letter + '–' + B.letter + ' non misurata' });
+}
+return out;
+},
+async avvisoDati(prosegui) {
+const M = this.datiEssenziali(); if (!M.length) return true;
+const k = await this.scelta({ titolo: M.length === 1 ? 'Manca un dato' : 'Mancano ' + M.length + ' dati',
+html: '<div class="manca-l">' + M.map(x => `<div class="manca-r"><span>${escAttr(x.t)}</span><button class="mini" data-k="c:${x.k}">Compila</button></div>`).join('') + '</div>',
+opzioni: [{ k: 'ok', t: prosegui || 'Prosegui comunque', d: 'nel documento quei dati restano vuoti', primario: true }] });
+if (k && k.indexOf('c:') === 0) {
+const c = k.slice(2); this._dataTab = c === 'base' ? 'triang' : 'intest'; this.openData();
+const n = c === 'base' ? null : el('dataBody').querySelector('[data-meta="' + c + '"]');
+if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); }
+else this.toast('Scrivi la base misurata con «▶ Misure guidate»', 5000);
+}
+return k === 'ok';
+},
 zonaDettaglio() {
 const S = RS.scene, c2 = v => Math.round(v * 100) / 100, V = S.elements.filter(e => e.type === 'vehicle' && (!e.fase || e.fase === 'quiete'));
 let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -2443,7 +2478,7 @@ return `<label class="cmp-voce${p.ok ? '' : ' spento'}"><input type="checkbox" d
 }).join('')}</div>
          <div class="mis-hint">Il frontespizio con l'indice c'è sempre. La planimetria segue le opzioni di stampa (orientamento, bianco e nero, cartiglio).</div>
          <div class="modal-actions" style="margin-top:14px">
-           <button class="mini" data-cmp-act="genera" style="background:var(--accent);border-color:var(--accent);color:#fff">📚 Genera il fascicolo</button>
+           <button class="mini" data-cmp-act="genera" style="background:#2f6ad6;border-color:#2f6ad6;color:#fff">📚 Genera il fascicolo</button>
            <button class="mini" data-cmp-act="annulla">Annulla</button>
          </div>`;
 const m = el('completoModal');
@@ -2509,8 +2544,9 @@ try {
 const st = navigator.storage;
 if (st && st.estimate) Promise.all([st.estimate(), st.persisted ? st.persisted().catch(() => null) : null]).then(([e, p]) => {
 const v = el('infoMemVoce'), t = el('infoMem'); if (!v || !t || !e) return;
-const mb = (e.usage || 0) / 1048576;
+const mb = (e.usage || 0) / 1048576, liberi = Math.max(0, (e.quota || 0) - (e.usage || 0)) / 1048576;
 let s = 'Tavole, foto e app occupano ' + (mb < 1 ? 'meno di 1 MB' : mb.toFixed(mb < 10 ? 1 : 0).replace('.', ',') + ' MB') + ' in questo dispositivo.';
+if (RS.storage.statoMemoria().grande && liberi) s += ' Ancora disponibili circa ' + (liberi >= 1024 ? Math.round(liberi / 1024) + ' GB.' : Math.round(liberi) + ' MB.');
 if (!window.RilsinAndroid && location.protocol === 'https:') s += p ? ' Protette: il browser non le cancella da sé.' : ' Il browser potrebbe cancellarle se il telefono resta senza spazio: esporta o condividi le tavole importanti.';
 const cs = this.statoCopia();
 if (cs.tavole) s += ' Ultima copia di sicurezza delle tavole: ' + (cs.quando ? quandoBreve(cs.quando) : 'mai') + ' (Apri, Copia di sicurezza).';
@@ -2613,7 +2649,8 @@ if (page2) {
 page2.hidden = !p.svg2; page2.classList.toggle('land', !!p.landscape);
 page2.innerHTML = p.svg2 ? p.svg2.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" ') : '';
 }
-if (note) note.textContent = p.note + (p.svg2 ? ' Secondo foglio: dettaglio in scala 1:' + p.denom2 + '.' : '') + ' Tocca il foglio per vederlo in grande.';
+page.parentNode.querySelectorAll('.pv-altro').forEach(n => n.remove());
+if (note) note.textContent = p.note + (p.svg2 && !p.piuFogli ?' Secondo foglio: dettaglio in scala 1:' + p.denom2 + '.' : '') + ' Tocca il foglio per vederlo in grande.';
 page.title = 'Tocca per vedere il foglio in grande';
 const grande = svgF => () => {
 const v = document.createElement('div'); v.className = 'pv-grande'; v.title = 'Tocca per chiudere';
@@ -2622,6 +2659,10 @@ const s2 = v.querySelector('svg'); if (s2) { s2.removeAttribute('width'); s2.rem
 v.onclick = ev => { if (ev.target === v || ev.target.closest('.pv-grande-x')) v.remove(); };
 document.body.appendChild(v);
 };
+(p.altri || []).forEach(sv => {
+const d = document.createElement('div'); d.className = 'pv-page pv-altro' + (p.landscape ? ' land' : ''); d.title = page.title;
+d.innerHTML = sv.replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" '); d.onclick = grande(sv); page.parentNode.appendChild(d);
+});
 page.onclick = grande(p.svg); if (page2) { page2.onclick = grande(p.svg2); page2.title = 'Tocca per vedere il foglio in grande'; }
 } catch (e) {
 page.innerHTML = '';
@@ -2645,7 +2686,6 @@ const head = `<h4>Intestazione del rilievo</h4><div class="grid2">
         ${F('numero','N. protocollo / sinistro')}
         ${F('localita','Via o luogo del sinistro','es. Via Roma incrocio Via Po')}
         ${F('comune','Comune','es. Padova')}
-        <div class="gfield full"><div class="mis-hint">Via o luogo senza il comune; nel campo Comune solo il nome («Padova», non «Comune di Padova»): nel verbale diventa «in Via Roma incrocio Via Po del comune di Padova».</div></div>
         ${F('data','Data e ora del sinistro','es. 29/10/2026 08:10')}
         ${['inizioRilievi', 'fineRilievi'].map((k, i) => `<div class="gfield"><label>${i ? 'Fine' : 'Inizio'} dei rilievi</label>
           <div class="gps-row"><input data-meta="${k}" id="meta_${k}" value="${escAttr(meta[k] || '')}" placeholder="gg/mm/aaaa hh:mm">
@@ -2783,7 +2823,7 @@ numeraPuntiUtili();
 const att = document.activeElement;
 const fk = this._rpFocus || (att && wrap.contains(att) && att.dataset ? att.dataset.fk : null);
 this._rpFocus = null;
-const sch = RS.verifica.schedaRilievo(), n = sch.daPrendere.length;
+const sch = RS.verifica.schedaRilievo(), n = sch.daPrendere.length + RS.verifica.fraDaPrendere().lista.length;
 const tn = el('tabNRil'); if (tn) tn.textContent = n || '';
 const gb = el('rpGuidate'); if (gb) gb.textContent = '▶ Misure guidate' + (n ? ' · ' + n + ' da prendere' : '');
 this.renderAllinea(sch);
@@ -2922,13 +2962,30 @@ if (A && B && A !== B && !S.misure.some(rigaBaseAttuale)) {
 S.misure.push({ descr: A.letter + '→' + B.letter + ' (base)', val: '' }); added++;
 }
 sch.daPrendere.filter(x => x.riga == null).forEach(x => { S.misure.push({ descr: x.da + '→' + x.T, val: '' }); added++; });
+S.elements.filter(e => e.urtato && !e.urtatoDa).forEach(e => { const u = RS.verifica.urtanteDi(e); if (u) e.urtatoDa = u.id; });
+const via = new Set(RS.verifica.fraDaPrendere().superflue);
+if (via.size) S.misure = S.misure.filter((m, i) => !via.has(i));
+RS.verifica.fraDaPrendere().lista.filter(x => x.riga == null).forEach(x => { S.misure.push({ descr: x.da + '→' + x.T, val: '' }); added++; });
 if (added) S.render();
 this.refreshMeasures();
 if (!silenzioso) this.toast(added ? ('Preparate ' + added + ' misure da prendere') : 'Elenco già completo');
 return added;
 },
-misureGuidate() {
+async chiediUrtante(e) {
+const S = RS.scene, vv = RS.verifica.veicoliMisurati(); if (vv.length < 2) { if (vv[0]) e.urtatoDa = vv[0].id; return; }
+const dist = v => Math.min(...v.rilpts.map(r => { const p = RS.verifica.posPunto(v, r); return Math.hypot(p.x - e.x, p.y - e.y); }));
+const k = await this.scelta({ titolo: 'Quale veicolo ha urtato: ' + RS.elements.nomeOstacolo(e) + '?', testo: e.type === 'symbol' ? 'Le misure guidate chiederanno anche due distanze fra l\'ostacolo e questo veicolo.' : 'Il veicolo viene scritto nel verbale.',
+opzioni: vv.map(v => ({ v, d: dist(v) })).sort((a, b) => a.d - b.d).map(x => ({ k: String(x.v.id), t: 'Veicolo ' + x.v.label, d: (x.v.modello || (RS.catalog.veicoloById(x.v.catId) || {}).nome || '') }))
+.concat([{ k: 'no', t: 'Non si sa', d: 'Si misura solo dai capisaldi' }]) });
+if (!k || !S.get(e.id)) return;
+e.urtatoDa = k; S.render(); S.snapshot(); S.emit('change'); this.renderProps();
+},
+async misureGuidate(chiesto) {
 const S = RS.scene;
+if (!chiesto) {
+const senzaVeicolo = S.elements.filter(e => e.type === 'symbol' && e.urtato && !e.urtatoDa && !RS.verifica.urtanteDi(e));
+if (senzaVeicolo.length && RS.verifica.veicoliMisurati().length > 1) for (const e of senzaVeicolo) await this.chiediUrtante(e);
+}
 S.misure = S.misure || [];
 const vuota = m => m.val === '' || m.val == null;
 const senza = S.elements.filter(e => e.type === 'vehicle' && e.label && (!e.fase || e.fase === 'quiete') && !(e.rilpts && e.rilpts.length));
@@ -2956,7 +3013,7 @@ const mb = S.meta && S.meta.base || {}, lettera = id => { const c = S.get(id); r
 const diBase = [lettera(mb.aId), lettera(mb.bId)];
 const capisaldi = new Set(S.elements.filter(e => e.letter).map(e => String(e.letter).toUpperCase()));
 const chiave = x => { const p = gmParti(x.m.descr), ib = diBase.indexOf(p.da);
-return [p.base ? 0 : 1, ib >= 0 ? ib : 2, p.da, capisaldi.has(p.a) ? 0 : 1, p.a]; };
+return [p.base ? 0 : p.fra ? 2 : 1, ib >= 0 ? ib : 2, p.da, capisaldi.has(p.a) ? 0 : 1, p.a]; };
 coda.sort((x, y) => { const a = chiave(x), b = chiave(y);
 return a[0] - b[0] || a[1] - b[1] || String(a[2]).localeCompare(b[2]) || a[3] - b[3] || String(a[4]).localeCompare(b[4], undefined, { numeric: true }); });
 this._gm = { coda, pos: 0, testo: '', fatte: 0, saltate: 0, esito: null };
@@ -3021,7 +3078,7 @@ const prima = g.pos ? gmParti(g.coda[g.pos - 1].m.descr) : null;
 let daQui = 0;
 if (!p.base && (!prima || prima.base || prima.da !== p.da))
 for (let j = g.pos; j < g.coda.length; j++) { const q = gmParti(g.coda[j].m.descr); if (q.base || q.da !== p.da) break; daQui++; }
-const cambio = daQui ? `<div class="gm-cambio">📍 Nastro sul caposaldo <b>${escAttr(p.da)}</b>: ${daQui} ${daQui === 1 ? 'misura' : 'misure'} da qui, poi si passa al caposaldo seguente</div>` : '';
+const cambio = daQui ? `<div class="gm-cambio">📍 Nastro ${p.fra ? 'sull\'ostacolo' : 'sul caposaldo'} <b>${escAttr(p.da)}</b>: ${daQui} ${daQui === 1 ? 'misura' : 'misure'} da qui</div>` : '';
 const st = gmStima(p);
 const rip = g.ripetiPrima != null ? `<div class="gm-descr gm-ripdescr">↺ da ripetere · prima era ${escAttr(String(g.ripetiPrima).replace('.', ','))} m</div>` : '';
 const laserOn = RS.laser && RS.laser.stato === 'collegato', laserDisp = RS.laser && !laserOn && RS.laser.disponibile();
@@ -3063,7 +3120,7 @@ else if (g.esito && !g.esito.ok) pezzi.push('Attenzione. ' + (g.esito.voce || 'L
 if (fine) pezzi.push(err ? 'Misure finite, ma ' + (err === 1 ? 'una misura non torna.' : err + ' misure non tornano.') : 'Misure finite. Tutto torna.');
 else if (p && !(g.esito && g.esito.conferma)) {
 if (g.ripetiPrima != null) pezzi.push('Ripeti la misura.');
-else if (daQui) pezzi.push('Nastro sul caposaldo ' + gmLettere(p.da) + '.');
+else if (daQui) pezzi.push((p.fra ? 'Nastro sull\'ostacolo ' : 'Nastro sul caposaldo ') + gmLettere(p.da) + '.');
 pezzi.push('Misura ' + gmLettere(p.descr) + '.');
 }
 this.parla(pezzi.join(' '));
@@ -3279,7 +3336,7 @@ const S = RS.scene, els = S.elements, mis = (S.misure = S.misure || []);
 const usate = RS.verifica ? RS.verifica.schedaRilievo().usate : { righe: new Set(), quote: new Set() };
 const geo = []; let q = 1, f = 1;
 els.filter(e => e.type === 'measure').forEach(e => { const tag = 'Q' + (q++); if (!usate.quote.has(e.id)) geo.push({ e, tag, tipo: 'Quota', val: (e.valore!=null&&e.valore!=='')?Number(e.valore):dist(e.pts[0], e.pts[1]) }); });
-els.filter(e => e.type === 'skid').forEach(e => geo.push({ e, tag: 'F'+(f++), tipo: e.dashed?'Scarroc.':'Frenata', val: polyLen(e) }));
+els.filter(e => e.type === 'skid').forEach(e => geo.push({ e, tag: 'F'+(f++), tipo: ({ 'solco / abrasione': 'Solco', 'traccia di accelerazione': 'Acceler.', scarrocciamento: 'Scarroc.' })[RS.elements.tipoTraccia(e)] || 'Frenata', val: polyLen(e) }));
 els.filter(e => e.type === 'roadway').forEach(e => geo.push({ e, tag: 'S', tipo: 'Strada', val: polyLen(e) }));
 const libere = mis.map((r, i) => i).filter(i => !usate.righe.has(i));
 const cnt = el('measCount'); if (cnt) cnt.textContent = (libere.length + geo.length) ? '· ' + (libere.length + geo.length) : '';
@@ -3531,7 +3588,8 @@ const [t, ...r] = k.split(':'), v = r.join(':');
 if (t === 'cap') return els.find(e => e.letter === v);
 if (t === 'veic') return els.find(e => e.type === 'vehicle' && (e.label || '?') === v && (!e.fase || e.fase === 'quiete')) || els.find(e => e.type === 'vehicle' && (e.label || '?') === v);
 if (t === 'fase') return els.find(e => e.type === 'vehicle' && e.fase && RS.elements.siglaFase && RS.elements.siglaFase(e) === v);
-if (t === 'sim') return els.find(e => e.type === 'symbol' && e.nome === v);
+if (t === 'urt') return S.get(v);
+if (t === 'sim') return els.find(e => e.type === 'symbol' && (e.urtato ? RS.elements.testoUrtato(e) : e.nome) === v);
 if (t === 'P') { const sp = els.find(e => e.type === 'surveypt' && String(e.n) === v); return (sp && sp.diSimbolo && S.get(sp.diSimbolo)) || sp; }
 if (t === 'simL') { const [lb, ...nm] = v.split(':'); return els.find(e => e.type === 'symbol' && String(e.label || '').trim() === lb && e.nome === nm.join(':')); }
 if (t === 'tr') return els.find(e => e.type === 'skid');
@@ -3741,11 +3799,23 @@ const pt = (x, y) => ({ x: m.a * x + m.c * y + m.e - sr.left, y: m.b * x + m.d *
 const a = pt(x0, y0), b = pt(x1, y1);
 bar.hidden = false;
 const bw = bar.offsetWidth || 240, bh = bar.offsetHeight || 38;
-let top = Math.min(a.y, b.y) - bh - 46;
-if (top < 8) top = Math.max(a.y, b.y) + 14;
-top = Math.max(8, Math.min(cr.bottom - sr.top - bh - 8, top));
-const cx = Math.max(bw / 2 + 8, Math.min(cr.right - sr.left - bw / 2 - 8, (a.x + b.x) / 2));
-bar.style.left = cx + 'px'; bar.style.top = top + 'px';
+const L = cr.right - sr.left, H = cr.bottom - sr.top, x0p = Math.min(a.x, b.x), x1p = Math.max(a.x, b.x), y0p = Math.min(a.y, b.y), y1p = Math.max(a.y, b.y);
+const mx = (x0p + x1p) / 2, my = (y0p + y1p) / 2, sopra = y0p - bh - 46, sotto = y1p + 14;
+const occupati = [{ x0: x0p - 8, y0: y0p - 40, x1: x1p + 8, y1: y1p + 8, peso: 3 }];
+S.elements.forEach(e => {
+if (S.selection.indexOf(e.id) >= 0 || !(e.type === 'vehicle' || e.letter || e.type === 'surveypt' || (e.type === 'symbol' && !e.inc)) || (RS.layers && !RS.layers.visible(e))) return;
+const q = RS.elements.bounds(e); if (!q) return;
+const p = pt(q.x, q.y), r = pt(q.x + q.w, q.y + q.h);
+occupati.push({ x0: Math.min(p.x, r.x) - 4, y0: Math.min(p.y, r.y) - 4, x1: Math.max(p.x, r.x) + 4, y1: Math.max(p.y, r.y) + 4, peso: e.type === 'vehicle' || e.letter ? 2 : 1 });
+});
+['zoomTela', 'scalaVista', 'strumAttivo', 'minimap'].forEach(id => { const n = el(id); if (!n || n.hidden || !n.offsetWidth) return; const r = n.getBoundingClientRect(); occupati.push({ x0: r.left - sr.left, y0: r.top - sr.top, x1: r.right - sr.left, y1: r.bottom - sr.top, peso: 3 }); });
+let best = null;
+[[mx, sopra], [mx, sotto], [mx - bw / 2, sopra], [mx + bw / 2, sopra], [mx - bw / 2, sotto], [mx + bw / 2, sotto], [x1p + bw / 2 + 16, my - bh / 2], [x0p - bw / 2 - 16, my - bh / 2], [mx, sopra - bh - 8], [mx, sotto + bh + 8]].forEach(([px, py], i) => {
+const x = Math.max(bw / 2 + 8, Math.min(L - bw / 2 - 8, px)), y = Math.max(8, Math.min(H - bh - 8, py));
+const copre = occupati.reduce((s, o) => s + Math.max(0, Math.min(o.x1, x + bw / 2) - Math.max(o.x0, x - bw / 2)) * Math.max(0, Math.min(o.y1, y + bh) - Math.max(o.y0, y)) * o.peso, 0);
+if (!best || copre < best.copre - 1) best = { x, y, copre };
+});
+bar.style.left = best.x + 'px'; bar.style.top = best.y + 'px';
 },
 azioneRapida(k, ev) {
 const S = RS.scene, sel = S.selection.map(id => S.get(id)).filter(Boolean);
@@ -4032,10 +4102,10 @@ const posa = POSE.find(p => p[0] === (e.posa || 'ruote'));
 h += section('Aspetto', asp, false, { riass: `<i class="psec-col" style="background:${escAttr(toHex(e.color || '#333333'))}"></i>` +
 escAttr(e.posa && e.posa !== 'ruote' ? posa[1].replace(/ \(.*\)$/, '').toLowerCase() : 'su ruote') });
 h += section('Dati del veicolo',
-textFld('Targa', 'targa', e.targa || '') + textFld('Marca e modello', 'modello', e.modello || '') +
+(RS.elements.senzaTarga(e) && !e.targa ? '' : textFld(e.kind === 'monopattino' ? 'Contrassegno' : 'Targa', 'targa', e.targa || '')) + textFld('Marca e modello', 'modello', e.modello || '') +
 textFld('Conducente', 'conducente', e.conducente || '') +
 (e.label ? `<div class="pbtns"><button class="pbtn" data-b="coinvolto">👤 Scheda completa del veicolo ${escAttr(e.label)}: conducente, proprietario, assicurazione, documenti</button></div>` : '') +
-`<div class="muted aiuto" style="margin-top:4px">Riportati nell'atto delle misure; targa e modello anche nella legenda. ${e.fase ? 'Valgono per tutte le posizioni di ' + escAttr(e.label || 'questo veicolo') + '.' : ''}</div>`,
+`<div class="muted aiuto" style="margin-top:4px">Riportati nell'atto delle misure; ${RS.elements.senzaTarga(e) ? 'il modello' : RS.elements.nomeTarga(e) + ' e modello'} anche nella legenda. ${e.fase ? 'Valgono per tutte le posizioni di ' + escAttr(e.label || 'questo veicolo') + '.' : ''}</div>`,
 !!(e.targa || e.modello || e.conducente), { riass: e.targa ? escAttr(String(e.targa).toUpperCase()) : (e.modello ? escAttr(e.modello) : 'da compilare') });
 let din = selFld('Momento', 'fase', e.fase || '', [['', '— posizione unica —']].concat(RS.elements.FASI));
 din += chkFld('Semitrasparente', 'trasp', !!e.trasp);
@@ -4121,6 +4191,7 @@ if (e.type === 'band' && RS.elements.CURVABILI && RS.elements.CURVABILI.has(e.su
 h += numFld('Curvatura: freccia (m)', 'arco', round(RS.elements.arcoDi(e)), 0.1);
 h += `<div class="mis-hint">0 = dritta. La freccia è la distanza del centro dell'arco dalla linea fra le due estremità (positiva da un lato, negativa dall'altro); le estremità restano ferme. Si può anche trascinare il pallino arancio sulla tavola.</div>`;
 }
+if (e.type === 'band' && e.sub === 'sidewalk') h += selFld('Cordolo', 'cordolo', e.cordolo || '', [['','Da tutti e due i lati'],['a','Da un lato'],['b','Dal lato opposto']]);
 if (e.type === 'mark') {
 h += numFld('Lungh. (m)', 'len', round(e.len), 0.1);
 h += selFld('Tipo', 'style', e.style, [['cont','Continua'],['disc','Tratteggiata'],['double','Doppia'],['edge','Margine'],['give','Dare preced.']]);
@@ -4172,7 +4243,8 @@ if (e.fonte === 'Google Maps') h += `<div class="muted aiuto" style="margin-top:
 }
 if (e.type === 'symbol') {
 const varianti = RS.catalog.VARIANTI && RS.catalog.VARIANTI[e.sym];
-if (varianti) h += selFld('Tipo', 'variante', e.catId || varianti[0], varianti.map(id => [id, RS.catalog.byId(id).nome]));
+if (varianti) h += selFld('Tipo', 'variante', e.catId || varianti[0], varianti.map(id => [id, id === 'animale' ? 'Animale (specie non indicata)' : RS.catalog.byId(id).nome]));
+if (e.sym === 'animale' && e.catId && e.catId !== 'animale') h += selFld('Rivolto verso', 'verso', e.verso || 'dx', [['dx','Destra'],['sx','Sinistra']]);
 const cartelli = cartelliUsati();
 if (!varianti && e.sym !== 'freccia_terra' && cartelli.some(c => c[0] === e.catId))
 h += selFld('Cartello', 'cartello', e.catId, cartelli);
@@ -4191,6 +4263,8 @@ h += textFld('Etichetta', 'label', e.label || '');
 const spL = RS.verifica && RS.scene.elements.find(x => x.type === 'surveypt' && x.diSimbolo === e.id && x.n != null);
 if (spL) h += `<div class="mis-hint esito">Punto di rilievo <b>${escAttr(RS.verifica.codicePunto(spL))}</b> nelle misure guidate e in legenda.</div><div class="mis-hint aiuto">Scrivi qui una sigla (per esempio U) per chiamarlo così.</div>`;
 }
+if (e.sym === 'targa') h += textFld('Numero di targa', 'text', e.text || '');
+if (e.sym === 'pedone') h += selFld('Verso', 'verso', e.verso || '', [['','Non indicato (di fronte)'],['dx','Cammina verso destra'],['sx','Cammina verso sinistra']]);
 if (e.sym === 'limite') h += textFld('Valore', 'text', e.text || '50');
 if (e.sym === 'chilometrica') h += textFld('Progressiva', 'text', e.text || 'km 0+000');
 if (e.sym === 'pmv') h += textFld('Messaggio', 'text', e.text || 'INCIDENTE');
@@ -4230,6 +4304,13 @@ h += `<div class="muted aiuto" style="margin-top:6px">Lo spicchio indica dove gu
 if (e.type === 'text') {
 h += textFld('Testo', 'text', e.text || '');
 h += `<div class="prow">${numFld('Dimens. (m)', 'size', round(e.size||0.8), 0.1)}${numFld('Rotazione °', 'rot', round(e.rot||0,1), 1)}</div>`;
+}
+if (RS.elements.puoUrtato(e)) {
+h += chkFld('Urtato nel sinistro', 'urtato', !!e.urtato);
+const vv = e.urtato ? RS.verifica.veicoliMisurati() : [];
+if (vv.length) { const u = RS.verifica.urtanteDi(e);
+h += selFld('Urtato da', 'urtatoDa', u ? String(u.id) : e.urtatoDa === 'no' ? 'no' : '', (u || e.urtatoDa === 'no' ? [] : [['', 'Da indicare']]).concat(vv.map(v => [String(v.id), 'Veicolo ' + v.label]), [['no', 'Non si sa']])); }
+h += `<div class="mis-hint aiuto">${e.type === 'symbol' ? 'Prende un punto P da misurare e compare in legenda e nel verbale come ostacolo urtato.' : 'Compare in legenda e nel verbale come ostacolo urtato. Il tratto colpito si segna e si misura con un Punto d\'urto.'}</div>`;
 }
 const hasColor = ['symbol','road','band','building','island','roundabout','text','mark','arrow'];
 if (hasColor.indexOf(e.type) >= 0) h += colorFld(e.color);
@@ -4299,7 +4380,11 @@ return;
 }
 let v;
 if (inp.type === 'checkbox') v = inp.checked;
-else if (inp.type === 'number' || inp.type === 'range' || inp.dataset.numero === '1') { v = parseFloat(String(inp.value).replace(',', '.')); if (isNaN(v)) return; }
+else if (inp.type === 'number' || inp.type === 'range' || inp.dataset.numero === '1') {
+v = parseFloat(String(inp.value).replace(',', '.')); if (isNaN(v)) return;
+if (/^(len|wid|w|h|size|ring|R|fs)$/.test(k) && v <= 0) { inp.value = round(e[k]); RS.ui.toast('La misura deve essere maggiore di zero'); return; }
+if (inp.min !== '' && v < +inp.min) { v = +inp.min; inp.value = v; }
+}
 else v = inp.value;
 if (k === 'cartello') {
 const d = RS.catalog.byId(v); if (!d) return;
@@ -4312,7 +4397,10 @@ return;
 }
 if (k === 'variante') {
 const d = RS.catalog.byId(v); if (!d) return;
+const nomePrima = String(e.nome || (RS.catalog.byId(e.catId) || {}).nome || '').toLowerCase();
+RS.scene.elements.forEach(p => { if (p.type === 'surveypt' && p.diSimbolo === e.id && (!p.descr || p.descr === nomePrima)) p.descr = d.nome.toLowerCase(); });
 e.catId = d.id; e.nome = d.nome; e.color = d.color;
+if (d.sym === 'animale') e.size = d.size;
 RS.scene.render();
 if (commit) { RS.scene.snapshot(); RS.ui.renderLegend(); setTimeout(() => RS.ui.renderProps(), 0); }
 return;
@@ -4362,6 +4450,12 @@ if (prima !== dopo) RS.ui.toast('Nelle misure il punto ora si chiama ' + dopo);
 else if (scritta && scritta !== dopo) RS.ui.toast('«' + String(v).trim() + '» non può essere il nome del punto nelle misure (serve una sigla breve, come U o X1, non già usata da capisaldi, veicoli o altri punti): resta ' + dopo, 5000);
 setTimeout(() => RS.ui.renderProps(), 0);
 }
+if (k === 'urtato' && commit) {
+if (!v) { delete e.urtato; delete e.urtatoDa; }
+else { const vv = RS.verifica.veicoliMisurati(); if (vv.length === 1) e.urtatoDa = vv[0].id; else if (vv.length) setTimeout(() => RS.ui.chiediUrtante(e), 0); }
+numeraPuntiUtili(true); setTimeout(() => RS.ui.renderProps(), 0);
+}
+if (k === 'urtatoDa' && !v) delete e.urtatoDa;
 if (sezK) { RS.elements.aggiornaSezione(e, k); if (commit) setTimeout(() => RS.ui.renderProps(), 0); }
 if (k === 'cod' && e.sym === 'cartello') {
 const d = RS.catalog.SEGNALETICA.find(x => x.cod === v);
@@ -4403,11 +4497,11 @@ S.render(); S.snapshot(); RS.ui.renderProps(); return;
 if (act === 'group') {
 if (sel.length < 2) { RS.ui.toast('Seleziona almeno 2 oggetti'); return; }
 const gid = 'g' + Date.now(); sel.forEach(id => { const e = S.get(id); if (e) e.gid = gid; });
-S.snapshot(); RS.ui.renderProps(); RS.ui.toast('Oggetti raggruppati'); return;
+S.snapshot(); S.emit('change'); RS.ui.renderProps(); RS.ui.toast('Oggetti raggruppati'); return;
 }
 if (act === 'ungroup') {
 sel.forEach(id => { const e = S.get(id); if (e) delete e.gid; });
-S.snapshot(); RS.ui.renderProps(); RS.ui.toast('Gruppo separato'); return;
+S.snapshot(); S.emit('change'); RS.ui.renderProps(); RS.ui.toast('Gruppo separato'); return;
 }
 if (act.indexOf('rot') === 0) {
 const e = S.get(sel[0]); if (!e || !e.pts) return;
@@ -4533,15 +4627,7 @@ RS.ui.toast('Traiettoria di ' + e.label + ' tracciata: ' + pos.map(v => RS.eleme
 return;
 }
 if (b.dataset.b === 'dup') {
-const newIds = [];
-sel.forEach(id => {
-const c = JSON.parse(JSON.stringify(S.get(id))); delete c.id;
-if (c.pts) c.pts = c.pts.map(p => ({ x: p.x + 1, y: p.y + 1 }));
-else { c.x += 1; c.y += 1; }
-if (c.type === 'vehicle') c.label = '';
-newIds.push(S.add(c, false).id);
-});
-S.snapshot(); S.select(newIds);
+RS.tools.copiaOggetti(sel.map(id => S.get(id)), 1, 1);
 }
 });
 }
@@ -4648,7 +4734,7 @@ return q;
 });
 }
 function moveEl(e, dx, dy) {
-if (!dx && !dy) return;
+if ((!dx && !dy) || e.locked) return;
 if (e.pts) e.pts = e.pts.map(p => { const q = { x: p.x+dx, y: p.y+dy }; if (p.aid != null) { q.aid = p.aid; q.alx = p.alx; q.aly = p.aly; } return q; });
 else { e.x = (e.x||0) + dx; e.y = (e.y||0) + dy; }
 }
@@ -4744,7 +4830,7 @@ if (type !== 'vehicle' && def.tool === 'junction') return junctionIcon(def.kind)
 if (type !== 'vehicle' && STATIC_ICONS[def.tool]) return STATIC_ICONS[def.tool];
 let e;
 if (type === 'vehicle') e = { type:'vehicle', kind:def.kind, catId:def.id, x:0,y:0,rot:0, len:def.len, wid:def.wid, color:def.color, evidenzia:false };
-else if (def.tool === 'symbol') e = { type:'symbol', sym:def.sym, catId:def.id, x:0,y:0,rot:0, size:def.size||0.8, color:def.color, letter:def.letter, text:def.text, dir:def.dir, cod:def.cod, posa:def.posa };
+else if (def.tool === 'symbol') e = { type:'symbol', sym:def.sym, catId:def.id, x:0,y:0,rot:0, size:def.size||0.8, color:def.color, letter:def.letter, text:def.text, dir:def.dir, cod:def.cod, posa:def.posa, verso:def.verso };
 else {
 switch (def.tool) {
 case 'road': e = def.sez
@@ -4824,25 +4910,31 @@ function round2(v) { return Math.round(v*100)/100; }
 function nextSurveyN() { let m = 0; RS.scene.elements.forEach(e => { if (e.type === 'surveypt' && e.n > m) m = e.n; }); return m + 1; }
 const PUNTI_UTILI = new Set(['impact', 'investimento', 'quiete', 'blob', 'macchia_c', 'macchia_r', 'terriccio', 'debris', 'object',
 'casco', 'targa', 'biciterra', 'cadavere', 'persona', 'pedone', 'animale', 'hole']);
-function numeraPuntiUtili() {
+function numeraPuntiUtili(senzaPasso) {
 const S = RS.scene, els = S.elements;
 let cambi = 0;
+const daRilevare = e => !!e && (PUNTI_UTILI.has(e.sym) || !!e.urtato);
+els.filter(p => p.type === 'surveypt' && p.diSimbolo).forEach(p => {
+const o = S.get(p.diSimbolo); if (!o || PUNTI_UTILI.has(o.sym)) return;
+const vuole = o.urtato ? RS.elements.testoUrtato(o) : RS.elements.nomeOstacolo(o);
+if (p.descr !== vuole && (/^ostacolo urtato: /.test(p.descr || '') || p.descr === RS.elements.nomeOstacolo(o))) { p.descr = vuole; cambi++; }
+});
 const verso = T => new RegExp('(?:→|->)\\s*' + T + '\\b');
 const conMisure = T => (S.misure || []).some(m => verso(T).test(m.descr || '') && m.val !== '' && m.val != null) ||
 els.some(q => q.type === 'measure' && new RegExp('(?:→|->)\\s*' + T + '\\b|^' + T + '\\s*\\(ordinata').test(q.note || ''));
-els.filter(e => e.type === 'surveypt' && e.diSimbolo && !S.get(e.diSimbolo) && !conMisure(RS.verifica.codicePunto(e))).forEach(e => {
+els.filter(e => e.type === 'surveypt' && e.diSimbolo && !daRilevare(S.get(e.diSimbolo)) && !conMisure(RS.verifica.codicePunto(e))).forEach(e => {
 const T = RS.verifica.codicePunto(e);
 if (S.misure) S.misure = S.misure.filter(m => !(verso(T).test(m.descr || '') && (m.val === '' || m.val == null)));
-S.remove([e.id]); cambi++;
+S.elements = S.elements.filter(x => x.id !== e.id); S.selection = S.selection.filter(id => id !== e.id); cambi++;
 });
 const legati = new Set(S.elements.filter(e => e.type === 'surveypt' && e.diSimbolo).map(e => e.diSimbolo));
-S.elements.filter(e => e.type === 'symbol' && PUNTI_UTILI.has(e.sym) && !e.inc && e.x != null && !legati.has(e.id)).forEach(e => {
-const d = String(e.nome || ((RS.catalog.byId && RS.catalog.byId(e.catId)) || {}).nome || 'punto').toLowerCase();
+S.elements.filter(e => e.type === 'symbol' && daRilevare(e) && !e.inc && e.x != null && !legati.has(e.id)).forEach(e => {
+const d = e.urtato ? RS.elements.testoUrtato(e) : String(e.nome || ((RS.catalog.byId && RS.catalog.byId(e.catId)) || {}).nome || 'punto').toLowerCase();
 S.add({ type: 'surveypt', x: round2(e.x), y: round2(e.y), n: nextSurveyN(), descr: d, size: 0.7, diSimbolo: e.id }, false);
 cambi++;
 });
 cambi += RS.verifica.allineaNomiPunti();
-if (cambi) { S.render(); S.snapshot(); }
+if (cambi) { S.render(); if (!senzaPasso) S.snapshot(); S.emit('change'); }
 return cambi;
 }
 function triangulate(A, B, dA, dB, sideRight) {
@@ -4864,6 +4956,8 @@ v.rilpts.slice().sort((a, b) => a.n - b.n).forEach(p => out.push({ k: L + p.n, l
 return out;
 }
 function gmParti(descr) {
+const fr = RS.verifica.fraPunti(descr);
+if (fr) return { da: fr.da, a: fr.a, base: false, fra: fr, nome: fr.da + ' → ' + fr.a, descr: RS.verifica.testoFra(descr) };
 const k = /^\s*([A-Za-z]{1,3})\s*(?:→|->)\s*([A-Za-z]{1,3})(\d*)\b(.*)$/.exec(descr || '');
 if (!k || /ascissa|ordinata/i.test(descr)) return null;
 const da = k[1].toUpperCase(), L = k[2].toUpperCase(), n = k[3], a = L + n, els = RS.scene.elements;
@@ -4888,77 +4982,76 @@ else descrizione = 'dal caposaldo ' + da + ' a ' + a;
 return { da, a, base, nome: da + ' → ' + a, descr: descrizione };
 }
 function gmMini(p) {
-if (!p) return '';
-const S = RS.scene, els = S.elements, NS = 'http://www.w3.org/2000/svg';
-const cap = els.find(e => e.letter && String(e.letter).toUpperCase() === p.da); if (!cap) return '';
-const m = /^([A-Z]{1,3})(\d*)$/.exec(p.a) || [], L = m[1], n = m[2];
-let T = null, V = null;
-const spP = RS.verifica.puntoDaCodice(p.a);
-if (spP) T = { x: spP.x, y: spP.y };
-else if (n) {
-V = els.find(e => e.type === 'vehicle' && String(e.label || '').toUpperCase() === L && (!e.fase || e.fase === 'quiete') && e.rilpts && e.rilpts.some(r => String(r.n) === n));
-if (V) { const r = V.rilpts.find(x => String(x.n) === n), a = (V.rot || 0) * Math.PI / 180; T = { x: V.x + r.lx * Math.cos(a) - r.ly * Math.sin(a), y: V.y + r.lx * Math.sin(a) + r.ly * Math.cos(a) }; }
-else { const sp = els.find(e => e.type === 'surveypt' && L === 'P' && String(e.n) === n); if (sp) T = { x: sp.x, y: sp.y }; }
-} else { const c2 = els.find(e => e.letter && String(e.letter).toUpperCase() === L); if (c2) T = { x: c2.x, y: c2.y }; }
-if (!T) return '';
-const a = V ? (V.rot || 0) * Math.PI / 180 : 0;
-const loc = V ? q => { const dx = q.x - V.x, dy = q.y - V.y; return { x: dx * Math.cos(a) + dy * Math.sin(a), y: -dx * Math.sin(a) + dy * Math.cos(a) }; } : q => ({ x: q.x, y: q.y });
-const C = loc(cap), Tl = V ? (r => ({ x: r.lx, y: r.ly }))(V.rilpts.find(x => String(x.n) === n)) : loc(T);
-let x0, x1, y0, y1, fsV = 0;
-if (V) {
-const hx = Math.max(V.len / 2, ...V.rilpts.map(r => Math.abs(r.lx))), hy = Math.max(V.wid / 2, ...V.rilpts.map(r => Math.abs(r.ly)));
-fsV = Math.max(hx * 2, 4.5) / 9;
-x0 = -hx; x1 = hx; y0 = -hy; y1 = hy;
-V.rilpts.forEach(r => {
-const tg = String(r.n) === n, d = fsV * (tg ? 1.05 : 0.75), sz = fsV * (tg ? 1.1 : 0.72);
-const l = Math.hypot(r.lx, r.ly) || 1, ex = r.lx + r.lx / l * d, ey = r.ly + r.ly / l * d;
-const w = String(tg ? p.a : r.n).length * sz * 0.33 + sz * 0.1, h = sz * 0.6;
-x0 = Math.min(x0, ex - w, r.lx - fsV * 0.5); x1 = Math.max(x1, ex + w, r.lx + fsV * 0.5);
-y0 = Math.min(y0, ey - h, r.ly - fsV * 0.5); y1 = Math.max(y1, ey + h, r.ly + fsV * 0.5);
-});
-const pad = fsV * 0.25; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+const D = gmDove(p); if (!D) return '';
+const els = RS.scene.elements, NS = 'http://www.w3.org/2000/svg', f = v => +v.toFixed(2);
+const m = /^([A-Z]{1,3})(\d*)$/.exec(p.a) || [], n = m[2];
+const V = p.fra ? p.fra.v : n && !RS.verifica.puntoDaCodice(p.a) ? RS.verifica.veicoliMisurati().find(e => String(e.label).toUpperCase() === m[1] && e.rilpts.some(r => String(r.n) === n)) || null : null;
+const solo = V && !p.fra;
+const a = solo ? (V.rot || 0) * Math.PI / 180 : 0;
+const loc = solo ? q => { const dx = q.x - V.x, dy = q.y - V.y; return { x: dx * Math.cos(a) + dy * Math.sin(a), y: -dx * Math.sin(a) + dy * Math.cos(a) }; } : q => ({ x: q.x, y: q.y });
+const C = loc(D.cap), T = loc(D.T), punti = V ? V.rilpts.map(r => Object.assign({ n: String(r.n) }, loc(RS.verifica.posPunto(V, r)))) : [];
+let x0, x1, y0, y1, fs;
+if (solo) {
+const hx = Math.max(V.len / 2, ...punti.map(q => Math.abs(q.x))), hy = Math.max(V.wid / 2, ...punti.map(q => Math.abs(q.y)));
+fs = Math.max(hx * 2, 1.6) / 9;
+x0 = -hx - fs * 1.5; x1 = hx + fs * 1.5; y0 = -hy - fs * 1.6; y1 = hy + fs * 1.6;
 } else {
-x0 = Math.min(C.x, Tl.x); x1 = Math.max(C.x, Tl.x); y0 = Math.min(C.y, Tl.y); y1 = Math.max(C.y, Tl.y);
-const lato = Math.max(x1 - x0, y1 - y0, 4), pad = lato * 0.16; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
-const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2, W = Math.max(x1 - x0, (y1 - y0) * 2.4), H = Math.max(y1 - y0, W / 2.4);
-x0 = cxm - W / 2; x1 = cxm + W / 2; y0 = cym - H / 2; y1 = cym + H / 2;
+const P = [C, T].concat(punti);
+x0 = Math.min(...P.map(q => q.x)); x1 = Math.max(...P.map(q => q.x)); y0 = Math.min(...P.map(q => q.y)); y1 = Math.max(...P.map(q => q.y));
+const lato = Math.max(x1 - x0, (y1 - y0) * 2, 4), pad = lato * (p.fra ? 0.08 : 0.13); x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
 }
-const dentro = q => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1;
-const fs = fsV || Math.max(x1 - x0, y1 - y0) / 13, f = v => +v.toFixed(2);
-const fuori = (q, d) => { const l = Math.hypot(q.x, q.y) || 1; return { x: q.x + q.x / l * d, y: q.y + q.y / l * d }; };
+const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, W = Math.max(x1 - x0, (y1 - y0) * 1.9), H = Math.max(y1 - y0, W / 2.1);
+x0 = cx - W / 2; x1 = cx + W / 2; y0 = cy - H / 2; y1 = cy + H / 2;
+if (!solo) fs = W / 17;
 const svg = document.createElementNS(NS, 'svg');
-svg.setAttribute('viewBox', `${f(x0)} ${f(y0)} ${f(x1 - x0)} ${f(y1 - y0)}`); svg.setAttribute('class', 'gm-mini-svg');
-if (V && RS.elements.render) { try { const g = RS.elements.render(Object.assign({}, V, { x: 0, y: 0, rot: 0, spigoli: false, rilpts: null })); if (g) svg.appendChild(g); } catch (e) {} }
+svg.setAttribute('viewBox', `${f(x0)} ${f(y0)} ${f(W)} ${f(H)}`); svg.setAttribute('class', 'gm-mini-svg');
 const mk = (tag, at) => { const e = document.createElementNS(NS, tag); Object.keys(at).forEach(k => e.setAttribute(k, at[k])); svg.appendChild(e); return e; };
-const testo = (x, y, t, col, size) => { const e = mk('text', { x: f(x), y: f(y), 'font-size': f(size), 'font-weight': 700, fill: col, 'text-anchor': 'middle', dy: '0.35em', 'paint-order': 'stroke', stroke: '#fff', 'stroke-width': f(size * 0.18) }); e.textContent = t; };
-mk('line', { x1: f(C.x), y1: f(C.y), x2: f(Tl.x), y2: f(Tl.y), stroke: '#1d4f91', 'stroke-width': f(fs * 0.12), 'stroke-dasharray': f(fs * 0.5) + ' ' + f(fs * 0.3) });
-if (V) V.rilpts.forEach(r => {
-if (String(r.n) === n) return;
-mk('circle', { cx: f(r.lx), cy: f(r.ly), r: f(fs * 0.22), fill: '#fff', stroke: '#555', 'stroke-width': f(fs * 0.06) });
-const e = fuori({ x: r.lx, y: r.ly }, fs * 0.75); testo(e.x, e.y, String(r.n), '#444', fs * 0.72);
-});
-if (dentro(C)) {
-mk('path', { d: `M${f(C.x)} ${f(C.y - fs * 0.5)} L${f(C.x + fs * 0.5)} ${f(C.y)} L${f(C.x)} ${f(C.y + fs * 0.5)} L${f(C.x - fs * 0.5)} ${f(C.y)} Z`, fill: '#fff', stroke: '#b00', 'stroke-width': f(fs * 0.12) });
-testo(C.x, C.y - fs * 1.15, p.da, '#b00', fs * 1.05);
+const testo = (x, y, t, col, size, bordo) => { const e = mk('text', { x: f(x), y: f(y), 'font-size': f(size), 'font-weight': 700, fill: col, 'text-anchor': 'middle', dy: '0.35em', 'paint-order': 'stroke', stroke: bordo || '#fff', 'stroke-width': f(bordo === 'none' ? 0 : size * 0.18) }); e.textContent = t; return e; };
+const figura = (e, op) => { try { const g = RS.elements.render(Object.assign({}, e, { label: '', spigoli: false, rilpts: null, freccia: false, danni: null, evidenzia: false })); if (!g) return;
+g.removeAttribute('filter'); if (op) g.setAttribute('opacity', op); svg.appendChild(g); } catch (err) {  } };
+if (solo) figura(Object.assign({}, V, { x: 0, y: 0, rot: 0 }));
+else {
+const sp = p.fra ? p.fra.sp : RS.verifica.puntoDaCodice(p.a), suo = sp && sp.diSimbolo, dentro = e => { const b = RS.elements.bounds(e); return b && b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0; };
+els.filter(e => ['road', 'roadway', 'curva', 'raccordo', 'nucleo', 'band', 'building', 'island', 'vehicle', 'symbol'].indexOf(e.type) >= 0 && !e.letter && !(e.fase && e.fase !== 'quiete')).forEach(e => {
+try { if (dentro(e)) figura(e, e.id === suo || e === V ? '' : e.type === 'vehicle' ? '.6' : '.45'); } catch (err) {  } });
 }
-mk('circle', { cx: f(Tl.x), cy: f(Tl.y), r: f(fs * 0.42), fill: '#e01b24', stroke: '#fff', 'stroke-width': f(fs * 0.1) });
-if (V) { const e = fuori(Tl, fs * 1.05); testo(e.x, e.y, p.a, '#e01b24', fs * 1.1); }
-else testo(Tl.x, Tl.y - fs * 1.05, p.a, '#e01b24', fs * 1.15);
+const mg = fs * 0.85, dentroC = C.x > x0 + mg && C.x < x1 - mg && C.y > y0 + mg && C.y < y1 - mg;
+let Q = C;
+if (!dentroC) {
+const dx = C.x - T.x, dy = C.y - T.y, t = Math.min(dx > 0 ? (x1 - mg - T.x) / dx : dx < 0 ? (x0 + mg - T.x) / dx : 1e9, dy > 0 ? (y1 - mg - T.y) / dy : dy < 0 ? (y0 + mg - T.y) / dy : 1e9);
+Q = { x: T.x + dx * Math.max(0, t), y: T.y + dy * Math.max(0, t) };
+}
+const nastro = { x1: f(Q.x), y1: f(Q.y), x2: f(T.x), y2: f(T.y), 'stroke-linecap': 'round' };
+mk('line', Object.assign({ stroke: '#fff', 'stroke-width': f(fs * 0.34) }, nastro));
+mk('line', Object.assign({ stroke: '#1d4f91', 'stroke-width': f(fs * 0.17), 'stroke-dasharray': f(fs * 0.5) + ' ' + f(fs * 0.34) }, nastro));
+const cv = solo ? { x: 0, y: 0 } : V ? { x: V.x, y: V.y } : null;
+const fuori = (q, d) => { if (solo) return { x: q.x, y: q.y + (q.y < -0.02 ? -d : d) }; const o = cv || C, l = Math.hypot(q.x - o.x, q.y - o.y) || 1; return { x: q.x + (q.x - o.x) / l * d, y: q.y + (q.y - o.y) / l * d }; };
+punti.filter(q => q.n !== n).forEach(q => {
+mk('circle', { cx: f(q.x), cy: f(q.y), r: f(fs * 0.24), fill: '#fff', stroke: '#444', 'stroke-width': f(fs * 0.08) });
+const e = fuori(q, fs * 0.8); if (Math.hypot(e.x - Q.x, e.y - Q.y) > fs * 1.15) testo(e.x, e.y, q.n, '#444', fs * 0.8);
+});
+if (solo && !(Q.x > x1 - fs * 2 && Math.abs(Q.y) < fs * 2)) testo(x1 - fs * 0.6, 0, 'davanti', '#6b6b6b', fs * 0.62).setAttribute('transform', `rotate(90 ${f(x1 - fs * 0.6)} 0)`);
+const r = fs * 0.78;
+if (p.fra) { mk('circle', { cx: f(Q.x), cy: f(Q.y), r: f(fs * 0.3), fill: '#b00', stroke: '#fff', 'stroke-width': f(fs * 0.1) }); const e = { x: Q.x + (Q.x >= T.x ? 1 : -1) * fs * 0.95, y: Q.y }; testo(e.x, e.y, p.da, '#b00', fs * 0.95); }
+else { mk('path', { d: `M${f(Q.x)} ${f(Q.y - r)} L${f(Q.x + r)} ${f(Q.y)} L${f(Q.x)} ${f(Q.y + r)} L${f(Q.x - r)} ${f(Q.y)} Z`, fill: '#fff', stroke: '#b00', 'stroke-width': f(fs * 0.13), 'stroke-linejoin': 'round' }); testo(Q.x, Q.y, p.da, '#b00', fs * (p.da.length > 1 ? 0.6 : 0.8), 'none'); }
+mk('circle', { cx: f(T.x), cy: f(T.y), r: f(fs * 0.6), fill: 'none', stroke: '#e01b24', 'stroke-width': f(fs * 0.12) });
+mk('circle', { cx: f(T.x), cy: f(T.y), r: f(fs * 0.3), fill: '#e01b24', stroke: '#fff', 'stroke-width': f(fs * 0.1) });
+const tw = fs * (0.5 + p.a.length * 0.62), lq = Math.hypot(T.x - Q.x, T.y - Q.y) || 1;
+const e0 = solo ? fuori(T, fs * 1.25) : p.fra ? { x: T.x + (T.x - Q.x) / lq * (fs * 0.75 + tw / 2 * Math.abs(T.x - Q.x) / lq + fs * 0.2), y: T.y + (T.y - Q.y) / lq * fs * 1.25 } : { x: T.x, y: T.y - fs * 1.3 };
+if (solo && Math.abs(e0.x - Q.x) < tw / 2 + fs * 0.9 && Math.abs(e0.y - Q.y) < fs * 1.4) e0.x = Q.x + (T.x >= Q.x ? 1 : -1) * (tw / 2 + fs);
+const e = { x: Math.max(x0 + tw / 2, Math.min(x1 - tw / 2, e0.x)), y: Math.max(y0 + fs * 0.6, Math.min(y1 - fs * 0.6, e0.y)) };
+mk('rect', { x: f(e.x - tw / 2), y: f(e.y - fs * 0.56), width: f(tw), height: f(fs * 1.12), rx: f(fs * 0.25), fill: '#e01b24', stroke: '#fff', 'stroke-width': f(fs * 0.08) });
+testo(e.x, e.y, p.a, '#fff', fs * 0.9, 'none');
 let tit = '';
 if (V) {
-const sc = (RS.coinvolti && RS.coinvolti.datiVeicolo && RS.coinvolti.datiVeicolo(L)) || {};
-const marca = String(V.modello || sc.marca || '').trim(), targa = String(V.targa || sc.targa || '').trim().toUpperCase();
-tit = `<div class="gm-mini-tit"><b>Veicolo ${escAttr(L)}</b>${marca ? ' · ' + escAttr(marca) : ''}${targa ? ' · <span class="gm-targa">' + escAttr(targa) + '</span>' : ''}${!marca && !targa ? ' <i>(marca e targa non ancora scritte)</i>' : ''}</div>`;
+const L = String(V.label).toUpperCase(), sc = (RS.coinvolti && RS.coinvolti.datiVeicolo && RS.coinvolti.datiVeicolo(L)) || {};
+const marca = String(V.modello || sc.marca || '').trim() || (RS.catalog.veicoloById(V.catId) || {}).nome || '', targa = String(V.targa || sc.targa || '').trim().toUpperCase();
+tit = `<div class="gm-mini-tit"><b>Veicolo ${escAttr(L)}</b><span>${escAttr(marca)}</span>${targa ? `<span class="gm-targa">${escAttr(targa)}</span>` : ''}</div>`;
 }
-let verso = '';
-if (!dentro(C)) {
-const g = Math.atan2(C.y - Tl.y, C.x - Tl.x) * 180 / Math.PI, fr = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][((Math.round(g / 45) % 8) + 8) % 8];
-verso = `<div class="gm-verso">${fr} il caposaldo <b>${escAttr(p.da)}</b> è da questa parte${V ? ' del veicolo' : ''}</div>`;
-}
-return tit + svg.outerHTML + verso;
+return tit + svg.outerHTML;
 }
 function gmControllo(p) {
-if (!p || p.base || !RS.verifica) return null;
+if (!p || p.base || p.fra || !RS.verifica) return null;
 const problemi = RS.verifica.controllaMisure().esiti.filter(x => x.punto === p.a && x.livello !== 'info')
 .sort((a, b) => (a.livello === 'errore' ? 0 : 1) - (b.livello === 'errore' ? 0 : 1));
 if (problemi.length) return { ok: false, testo: problemi[0].testo, ripeti: problemi[0].ripeti || null, livello: problemi[0].livello,
@@ -4970,6 +5063,7 @@ return null;
 }
 function gmDove(p) {
 if (!p) return null;
+if (p.fra) return { cap: { x: p.fra.sp.x, y: p.fra.sp.y }, T: RS.verifica.posPunto(p.fra.v, p.fra.r) };
 const els = RS.scene.elements, cap = els.find(e => e.letter && String(e.letter).toUpperCase() === p.da); if (!cap) return null;
 const k = /^([A-Z]{1,3})(\d*)$/.exec(p.a) || [], L = k[1], n = k[2];
 let T = null;
@@ -4988,7 +5082,7 @@ const v = Math.hypot(d.T.x - d.cap.x, d.T.y - d.cap.y);
 return v >= 0.3 ? { v, testo: (Math.round(v * 10) / 10).toFixed(1).replace('.', ',') } : null;
 }
 function gmTerza(p) {
-if (!p || p.base || !RS.verifica || !RS.verifica.qualitaTriangolo) return null;
+if (!p || p.base || p.fra || !RS.verifica || !RS.verifica.qualitaTriangolo) return null;
 const S = RS.scene, caps = S.elements.filter(e => e.letter), capL = L => caps.find(c => String(c.letter).toUpperCase() === L);
 const prese = (S.misure || []).filter(m => m.val !== '' && m.val != null).map(m => ({ q: gmParti(m.descr), v: +m.val })).filter(o => o.q && !o.q.base && o.q.a === p.a);
 const da = prese.map(o => o.q.da).filter((L, i, a) => a.indexOf(L) === i);
