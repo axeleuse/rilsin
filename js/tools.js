@@ -98,15 +98,15 @@ if (ps) ps.forEach((p, i) => { p.el = e; p.nome = nomeAggancio(e, i, ps.length);
 });
 return out;
 },
-nearestSnap(w) {
+nearestSnap(w, escludi) {
 if (!this.snapOn || !RS.scene.grid.snap) return null;
 const thr = 11 / RS.scene.pxPerMeter();
 let best = null, bd = thr;
-this.snapCandidates().forEach(c => { const dd = Math.hypot(c.x - w.x, c.y - w.y); if (dd < bd) { bd = dd; best = c; } });
+this.snapCandidates(escludi).forEach(c => { const dd = Math.hypot(c.x - w.x, c.y - w.y); if (dd < bd) { bd = dd; best = c; } });
 return best;
 },
-snapPoint(w) {
-const b = this.nearestSnap(w);
+snapPoint(w, escludi) {
+const b = this.nearestSnap(w, escludi);
 if (b) return { x: b.x, y: b.y, snapped: true, anchor: b.anchor };
 const g = RS.scene.snap(w); return { x: g.x, y: g.y, snapped: false };
 },
@@ -158,7 +158,7 @@ const m = this.active.mode;
 const drawing = this._poly || m === 'poly' || m === 'drag' || m === 'drag2' || m === 'place' ||
 (this._op && this._op.kind === 'vertex');
 if (!drawing) return;
-const best = this.nearestSnap(w); if (!best) return;
+const best = this.nearestSnap(w, this._op && this._op.escludi); if (!best) return;
 const px = RS.scene.pxPerMeter(), r = 7 / px, c = 11 / px;
 const halo = N('circle');
 halo.setAttribute('cx', best.x); halo.setAttribute('cy', best.y); halo.setAttribute('r', r);
@@ -648,7 +648,9 @@ return;
 }
 if (op.kind === 'vertex') {
 const el = RS.scene.get(op.id); if (!el) return;
-el.pts[op.i] = mkPt(this.snapPoint(w)); RS.scene.render(); return;
+const q = mkPt(this.snapPoint(w, op.escludi));
+if (op.chiavi) el.pts = piegaTracciato(op.orig, op.chiavi, op.i, q); else el.pts[op.i] = q;
+RS.scene.render(); return;
 }
 if (op.kind === 'foglio') {
 const S = RS.scene; S.printOpts = S.printOpts || {};
@@ -1070,7 +1072,9 @@ lockAspect: e.shiftKey || el.type === 'symbol' || el.type === 'image', pad: this
 } else if (type === 'arco') {
 this._op = { kind: 'arco', id, cx: el.x, cy: el.y, rot: el.rot || 0, f0: RS.elements.arcoDi(el), pad: this.hs() * 0.6 };
 } else if (type === 'vtx') {
+const chiavi = puntiChiave(el);
 this._op = { kind: 'vertex', id, i: +handle.dataset.i };
+if (chiavi) Object.assign(this._op, { chiavi, orig: el.pts.map(copyPt), escludi: new Set([el.id]) });
 } else if (type === 'lbl') {
 this._op = { kind: 'lbl', id };
 } else if (type === 'braccio') {
@@ -1095,7 +1099,15 @@ return;
 if (['skid', 'path', 'measure', 'arrow', 'roadway', 'zebrapath', 'angle', 'sketch'].includes(el.type)) {
 const b = RS.elements.bounds(el);
 if (b) rect(ov, b.x, b.y, b.w, b.h, 'ov-box');
+const op = this._op, inCorso = op && op.kind === 'vertex' && op.id === id;
+const chiavi = inCorso ? op.chiavi : puntiChiave(el);
 if (!el.locked && !trascina && !multi) RS.elements.resolvePts(el).forEach((p, i) => {
+if (chiavi && !chiavi.includes(i)) return;
+if (chiavi) {
+const c = N('circle');
+attr(c, { cx: p.x, cy: p.y, r: h * 2.2, class: 'ov-h', style: 'cursor:move', 'data-handle':'vtx','data-id':id,'data-i':i });
+ov.appendChild(c);
+}
 const r = N('rect');
 attr(r, { x: p.x - h, y: p.y - h, width: h*2, height: h*2, class: 'ov-vh', 'data-handle':'vtx','data-id':id,'data-i':i });
 ov.appendChild(r);
@@ -1319,6 +1331,48 @@ function mkPt(sp) {
 const p = { x: sp.x, y: sp.y };
 if (sp && sp.anchor && sp.anchor.id != null) { p.aid = sp.anchor.id; p.alx = sp.anchor.lx; p.aly = sp.anchor.ly; }
 return p;
+}
+function puntiChiave(el) {
+const P = el.pts;
+if (!P || P.length <= 10 || (el.type !== 'roadway' && el.type !== 'zebrapath')) return null;
+const n = P.length, s = lungoPunti(P), L = s[n - 1];
+if (!(L > 0)) return null;
+const scegli = tol => {
+const k = [0];
+(function dividi(i, j) {
+const a = P[i], b = P[j], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); let m = tol, c = -1;
+for (let q = i + 1; q < j; q++) {
+const v = l < 1e-6 ? Math.hypot(P[q].x - a.x, P[q].y - a.y) : Math.abs(dy * (P[q].x - a.x) - dx * (P[q].y - a.y)) / l;
+if (v > m) { m = v; c = q; }
+}
+if (c >= 0) { dividi(i, c); dividi(c, j); } else k.push(j);
+})(0, n - 1);
+return k;
+};
+let tol = Math.max(0.3, L * 0.05), k = scegli(tol);
+while (k.length > 9) { tol *= 1.4; k = scegli(tol); }
+for (let i = 0; i < k.length - 1; i++) {
+const a = k[i], b = k[i + 1];
+if (b - a < 2 || s[b] - s[a] <= L * 0.55) continue;
+const m = (s[a] + s[b]) / 2; let c = a + 1;
+for (let q = a + 1; q < b; q++) if (Math.abs(s[q] - m) < Math.abs(s[c] - m)) c = q;
+k.splice(i + 1, 0, c); i++;
+}
+return k;
+}
+function lungoPunti(P) {
+const s = [0]; for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+return s;
+}
+function piegaTracciato(orig, chiavi, i, q) {
+const k = chiavi.indexOf(i), a = k > 0 ? chiavi[k - 1] : i, b = k < chiavi.length - 1 ? chiavi[k + 1] : i;
+const s = lungoPunti(orig), dx = q.x - orig[i].x, dy = q.y - orig[i].y, r = v => Math.round(v * 1000) / 1000;
+return orig.map((p, j) => {
+if (j === i) return q;
+if (j <= a || j >= b) return copyPt(p);
+const e = j < i ? a : b, t = (s[j] - s[e]) / ((s[i] - s[e]) || 1), f = (1 - Math.cos(Math.PI * t)) / 2;
+return { x: r(p.x + dx * f), y: r(p.y + dy * f) };
+});
 }
 function copyPt(p) {
 const q = { x: p.x, y: p.y };

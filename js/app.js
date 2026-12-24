@@ -1,10 +1,15 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 301;
+RS.BUILD = 302;
 RS.DATA_BUILD = '2026-12-24';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 302, data: '2026-12-24', voci: [
+'Schizzo: una strada curva si modifica con poche maniglie (i capi, le pieghe e il colmo delle curve) invece di decine di punti. Trascinandone una, il tratto attorno la segue e la curva resta liscia. Vale anche per i disegni già salvati, che non cambiano finché non li si tocca.',
+'Corretto: trascinando un punto di una strada curva fatta con lo schizzo, il punto si agganciava a quelli vicini della stessa strada.',
+'Autodiagnosi: 118 prove.'
+] },
 { build: 301, data: '2026-12-24', voci: [
 'Ostacolo urtato: nelle proprietà si sceglie il veicolo che l\'ha colpito (se è uno solo si imposta da sé). Per palo, albero, cartello… le misure guidate chiedono, dopo i capisaldi, anche le distanze fra l\'ostacolo e i due punti più vicini di quel veicolo. Finiscono nel verbale.',
 'Misure guidate: la piantina è larga quanto lo schermo e il veicolo si vede molto più grande, senza la lettera sopra. Il punto da misurare ha la targhetta rossa, il caposaldo sta dalla parte giusta, marca e targa si leggono intere. Per base, punti P e ostacoli si vede quello che c\'è intorno.',
