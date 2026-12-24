@@ -1,10 +1,30 @@
 (function (RS) {
 'use strict';
 RS.VERSION = '2.0';
-RS.BUILD = 302;
+RS.BUILD = 303;
 RS.DATA_BUILD = '2026-12-24';
 RS.versioneEstesa = () => RS.VERSION + ' · build ' + RS.BUILD + ' del ' + RS.DATA_BUILD.split('-').reverse().join('/');
 RS.NOVITA = [
+{ build: 303, data: '2026-12-24', voci: [
+'Schizzo: anche le frenate curve e i tratti liberi si modificano con poche maniglie, come le strade. Le tracce tracciate un punto alla volta con più di dieci punti, da questa versione, tengono una maniglia su ognuno.',
+'Schizzo: toccando una strada compaiono subito le sue maniglie, senza passare dalla penna «Modifica». Dopo la modifica, «Annulla» in basso annulla proprio quella.',
+'Schizzo: le curve a S e le strade dritte che diventano curve seguono il tratto disegnato; prima la curva veniva tagliata.',
+'Schizzo: la frenata curva arriva al veicolo piegando dolcemente, senza spigolo. Un tocco su una maniglia non sposta più il punto.',
+'Schizzo: una via laterale che parte da una strada corta diventa un incrocio a T; a volte veniva presa per la continuazione della strada e unita con una curva.',
+'Schizzo: nelle pieghe strette e dove due strade si uniscono in una, l\'asfalto non sporge più oltre la curva.',
+'Schizzo: il riquadro con i pulsanti si sposta in alto quando coprirebbe le maniglie di quello che si sta modificando.',
+'Coinvolti: nuovo pulsante «Targa o telaio sul veicolo». Dalla foto della targa (auto, moto, ciclomotore) o della targhetta del telaio l\'app propone il dato e avvisa se è diverso da quello della scheda.',
+'Corretto: la targa di una moto sulla carta di circolazione o sull\'assicurazione poteva essere letta come targa da auto (AB12345 diventava AB123AS).',
+'Corretto: fotografando un secondo documento mentre l\'app leggeva il primo, i dati potevano finire proposti alla persona sbagliata. Ora le letture vanno una alla volta.',
+'Documenti: si leggono anche passaporto e permesso di soggiorno; dalla carta di circolazione anche tipo di veicolo, classe ambientale e CO2, e i campi si riconoscono anche senza parentesi.',
+'Assicurazione: la compagnia non si confonde più con parole comuni («condizioni generali», «prima rata», «marca»); si leggono polizze divise da spazi e scadenze con l\'ora o sotto l\'etichetta.',
+'Documenti: se il proprietario è il conducente la spunta si mette da sola, in qualunque ordine si fotografino i documenti. Se la foto si legge male l\'app lo dice; se non riconosce dati propone di rifarla.',
+'Procedura guidata: ora i passi sono sei, nell\'ordine del lavoro sul posto: Luogo, Dati dei coinvolti, Disegno, Foto, Misure, Controllo e atti. Le foto vengono prima delle misure, come nella sequenza della norma UNI 11472.',
+'Procedura guidata: il passo «Luogo» raccoglie posizione, via, data e ora, meteo, luce e soccorsi.',
+'Controllo e atti: si vedono tutte le voci che mancano, divise fra quelle da fare sul posto e quelle da completare anche in ufficio; toccandone una si va dove si sistema.',
+'Procedura guidata: l\'elenco dei passi dice a che punto è ognuno; chiudendo le misure a metà propone di riprenderle; senza due punti fissi avvisa prima di misurare.',
+'Autodiagnosi: 126 prove.'
+] },
 { build: 302, data: '2026-12-24', voci: [
 'Schizzo: una strada curva si modifica con poche maniglie (i capi, le pieghe e il colmo delle curve) invece di decine di punti. Trascinandone una, il tratto attorno la segue e la curva resta liscia. Vale anche per i disegni già salvati, che non cambiano finché non li si tocca.',
 'Corretto: trascinando un punto di una strada curva fatta con lo schizzo, il punto si agganciava a quelli vicini della stessa strada.',

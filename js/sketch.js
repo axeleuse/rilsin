@@ -275,20 +275,15 @@ for (let i = 1; i < p.length - 1; i++) { const v = Math.abs((b.x - a.x) * (a.y -
 if (m <= t) return [a, b];
 return rdp(p.slice(0, k + 1), t).slice(0, -1).concat(rdp(p.slice(k), t));
 }
-function chaikin(p, n) {
-let q = p;
-for (let k = 0; k < n; k++) {
-const o = [q[0]];
-for (let i = 0; i < q.length - 1; i++) { const a = q[i], b = q[i + 1]; o.push({ x: .75 * a.x + .25 * b.x, y: .75 * a.y + .25 * b.y }, { x: .25 * a.x + .75 * b.x, y: .25 * a.y + .75 * b.y }); }
-o.push(q[q.length - 1]); q = o;
-}
-return q;
-}
 function pezzo(q, assi) {
 const a = q[0], b = q[q.length - 1], c = dist(a, b);
 if (scarto(q, a, b) <= Math.max(9, .05 * c)) return { k: 'dritto', p: dritto(a, b, assi) };
 const ar = arco(q, Math.max(7, .04 * c)); if (ar) return { k: 'arco', p: ar };
-return { k: 'curva', p: chaikin(rdp(q, Math.max(10, .05 * c)), 3) };
+return { k: 'curva', p: curvaFedele(q) };
+}
+function curvaFedele(q) {
+const g = liscia(q, 24), h = liscia(g, 24), f = g.map((p, i) => ({ x: 2 * p.x - h[i].x, y: 2 * p.y - h[i].y }));
+return ricampiona(f, Math.max(12, lung(f) / 60));
 }
 function regolarizza(raw, assi) {
 const q = liscia(ricampiona(raw, 6), 3), t = [0].concat(angoli(q, 5, 50), [q.length - 1]), parti = [];
@@ -303,8 +298,19 @@ cur = { x: cur.x + Math.cos(g) * L, y: cur.y + Math.sin(g) * L }; o.push(cur);
 });
 return o;
 }
-let u = []; parti.forEach(x => { u = u.concat(u.length ? x.p.slice(1) : x.p); });
-return u;
+if (parti.length === 1) return parti[0].p;
+return curvaFedele(q);
+}
+function infittisci(p) {
+if (p.length < 6) return p;
+const l = p.slice(1).map((b, i) => dist(p[i], b)), o = [p[0]];
+for (let i = 0; i < l.length; i++) {
+const v = Math.max(8, Math.min(l[i - 1] || 1e9, l[i + 1] || 1e9)), a = p[i], b = p[i + 1];
+const n = l[i] > v * 2 ? Math.min(40, Math.ceil(l[i] / (v * 1.5))) : 1;
+for (let k = 1; k < n; k++) o.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+o.push(b);
+}
+return o;
 }
 function info(p) {
 let L = 0; for (let i = 1; i < p.length; i++) L += dist(p[i - 1], p[i]);
@@ -450,7 +456,7 @@ const e = item.el;
 if (e.type === 'road') {
 const a = aMondo(pts[0]), b = aMondo(pts[pts.length - 1]);
 e.x = +((a.x + b.x) / 2).toFixed(2); e.y = +((a.y + b.y) / 2).toFixed(2); e.len = +Math.hypot(b.x - a.x, b.y - a.y).toFixed(2);
-} else e.pts = pts.map(aMondo);
+} else { pts = infittisci(pts); e.pts = pts.map(aMondo); }
 item.pts = pts;
 }
 const zSotto = () => RS.scene.elements.reduce((z, e) => Math.min(z, e.z || 0), 0) - 1;
@@ -460,7 +466,7 @@ if (pts.length === 2) {
 const a = aMondo(pts[0]), b = aMondo(pts[1]);
 e = { type: 'road', x: +((a.x + b.x) / 2).toFixed(2), y: +((a.y + b.y) / 2).toFixed(2), rot: +(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI).toFixed(2),
 len: +Math.hypot(b.x - a.x, b.y - a.y).toFixed(2), wid: LARG_STRADA, lanes: 2, line: 'disc', edge: 'cont', color: GRIGIO };
-} else e = { type: 'roadway', pts: pts.map(aMondo), width: LARG_STRADA, color: GRIGIO, line: 'disc', edge: 'cont' };
+} else e = { type: 'roadway', pts: infittisci(pts).map(aMondo), width: LARG_STRADA, color: GRIGIO, line: 'disc', edge: 'cont' };
 if (nomeVia) e.nomeVia = nomeVia;
 e.z = zSotto();
 return RS.scene.add(e, false);
@@ -484,6 +490,11 @@ const sulNodo = c => st.some(o => o !== item && (() => { const d = suStrada(c, [
 const nodoB = sulNodo(b), dritta = co > Math.cos(25 * Math.PI / 180);
 const sopra = ib && !nodoB && ib.v < item.mezza * 1.1 && LA - sb > 2 && (LA - sb) * K < 30 && co > Math.cos(40 * Math.PI / 180) && !(suStrada(B[B.length - 1], [{ pts: A }]).v < item.mezza);
 let capiVicini = dist(e, b) < vic && (dritta || !(nodoB || sulNodo(e)));
+if (capiVicini && !dritta) {
+const sulCorpo = (c, P, L, mezza) => { const o = suStrada(c, [{ pts: P }]); if (!o || o.v > mezza * 1.1) return false;
+let s = 0; for (let i = 1; i < P.length; i++) { if (P[i - 1] === o.a) { s += dist(o.a, o.q); break; } s += dist(P[i - 1], P[i]); } return s > L * .25 && s < L * .75; };
+if (sulCorpo(b, A, LA, item.mezza) || sulCorpo(e, B, LR, LARG_STRADA / 2 / K)) capiVicini = false;
+}
 if (capiVicini) {
 const xa = incontri(A, B), xb = incontri(B, A);
 if (xa.length && xb.length) {
@@ -672,6 +683,15 @@ return msg;
 function simbolo(q, o) { return RS.scene.add(Object.assign({ type: 'symbol', x: +(q.x * K).toFixed(2), y: +(q.y * K).toFixed(2), rot: 0 }, o), false); }
 const URTO = { sym: 'impact', size: 1.6, color: '#d11', catId: 'urto', nome: "Punto d'urto" };
 const PEDONE = { sym: 'pedone', size: 0.5, color: '#1b4f9c', catId: 'pedone', nome: 'Pedone' };
+function attacca(fr, fine, q) {
+const n = fr.length, e = fine ? n - 1 : 0, dx = q.x - fr[e].x, dy = q.y - fr[e].y;
+if (n > 10) {
+const L = lung(fr), m = L / 2; let s = 0;
+const o = fr.map((p, i) => { if (i) s += dist(fr[i - 1], p); const d = fine ? L - s : s, f = d >= m ? 0 : (1 + Math.cos(Math.PI * d / m)) / 2; return { x: p.x + dx * f, y: p.y + dy * f }; });
+o.forEach((p, i) => { fr[i] = p; });
+}
+fr[e] = q;
+}
 function applica(p, t, x) {
 const S = RS.scene;
 if (t === 'strada') {
@@ -728,7 +748,7 @@ return 'Tracce sull\'asfalto';
 if (t === 'frenata') {
 const fr = regolarizza(p, false), a = fr[0], b = fr[fr.length - 1]; let vf = null, bk = Math.max(5.5 / K, 44);
 veicoliS().forEach(k => { if (dist(k, a) < bk) { bk = dist(k, a); vf = { k, fine: 0 }; } if (dist(k, b) < bk) { bk = dist(k, b); vf = { k, fine: 1 }; } });
-if (vf) { const q = { x: vf.k.x, y: vf.k.y }; if (vf.fine) fr[fr.length - 1] = q; else fr[0] = q; }
+if (vf) attacca(fr, vf.fine, { x: vf.k.x, y: vf.k.y });
 S.add(Object.assign({ type: 'skid', pts: fr.map(aMondo), width: .18, color: '#202020' }, vf ? { diVeicolo: vf.k.el.id } : {}), false);
 return 'Frenata' + (vf ? ' del veicolo ' + vf.k.el.label : '');
 }
@@ -893,6 +913,16 @@ const box = this.el('skB'); box.innerHTML = '';
 if (x.campo) { box.appendChild(x.campo); return; }
 const b = document.createElement('button'); b.type = 'button'; b.textContent = x.t; b.className = 'sk-b' + (x.forte ? ' forte' : ''); b.onclick = x.f; box.appendChild(b);
 });
+this.sgombra();
+},
+sgombra() {
+const e = this.el('skEsito'), b = this.el('skBar'), st = this.el('stage'); if (!e || !b || !st) return;
+const M = RS.scene.selection.length ? [...RS.scene.gOverlay.querySelectorAll('[data-handle]')].map(n => n.getBoundingClientRect()) : [];
+const coperte = () => { const r = e.getBoundingClientRect(); return M.filter(m => { const x = m.left + m.width / 2, y = m.top + m.height / 2; return x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6; }).length; };
+const alto = si => { e.style.top = si ? (b.getBoundingClientRect().bottom - st.getBoundingClientRect().top + 6) + 'px' : ''; e.style.bottom = si ? 'auto' : ''; };
+alto(false);
+const giu = coperte(); if (!giu) return;
+alto(true); if (coperte() >= giu) alto(false);
 },
 azione(fn) {
 const S = RS.scene, h = S._hpos, msg = fn();
@@ -983,7 +1013,7 @@ if (this.penna === 'urto') return urtoQui();
 if (this.penna === 'pedone') return pedoneQui();
 if (this.penna === 'testo') return this.chiediNota(q);
 if (this.penna !== 'auto') return;
-const niente = { t: 'Niente', f: () => { this.testo('Penna Auto'); this.bottoni(); } };
+const niente = { t: 'Niente', f: () => { RS.scene.select([]); this.testo('Penna Auto'); this.bottoni(); } };
 const punto = { t: 'Punto fisso', f: () => this.chiediLettera(q) };
 const nota = { t: 'Testo', f: () => this.chiediNota(q) };
 const v = vicinoVeicolo(q, Math.max(18, 2.4 / K));
@@ -994,13 +1024,14 @@ const fisso = RS.scene.elements.slice().reverse().find(e => !e.inc && (['sketch'
 if (fisso) {
 RS.scene.select([fisso.id]);
 const nome = fisso.nome || NOMI[fisso.type] || ({ text: 'Testo', crosswalk: 'Strisce pedonali', arrow: 'Freccia', sketch: 'Tratto', symbol: 'Simbolo' })[fisso.type] || 'Oggetto';
-this.testo(nome + ' · per spostarlo tienilo premuto e trascina');
+this.testo(nome + (/^(skid|sketch)$/.test(fisso.type) ? ' · trascina le maniglie per cambiare la forma; tieni premuto e trascina per spostare' : ' · per spostarlo tienilo premuto e trascina'));
 const rf = suStrada(q), via = rf && rf.v < rf.r.mezza && rf.r.libera ? [{ t: 'Nome della via', f: () => this.chiediVia(rf.r.el.id) }] : [];
 return this.bottoni([{ t: 'Elimina', forte: true, f: () => this.esito(this.azione(() => { RS.scene.elements.filter(e => e.diSimbolo === fisso.id).forEach(e => togli(e.id)); togli(fisso.id); return 'Eliminato'; }), true) }].concat(via, [punto, nota, niente]));
 }
 const r = suStrada(q);
 this.testo('Che cosa metti qui?');
 if (r && r.v < r.r.mezza) {
+if (r.r.libera && !r.r.el.locked) { RS.scene.select([r.r.el.id]); this.testo('Strada · trascina le maniglie per modificarla, oppure scegli che cosa mettere qui'); }
 const l = [punto, { t: 'Urto', f: urtoQui }, { t: 'Pedone', f: pedoneQui }, nota, niente];
 if (r.r.libera) { l.unshift({ t: 'Nome della via', forte: true, f: () => this.chiediVia(r.r.el.id) }); l.splice(l.length - 1, 0, { t: 'Elimina strada', f: () => this.esito(this.azione(() => { togli(r.r.el.id); return 'Strada eliminata'; }), true) }); }
 else if (r.r.el.inc) l.splice(l.length - 1, 0, { t: 'Elimina incrocio', f: () => this.esito(this.azione(() => { togli(r.r.el.inc); return 'Eliminato'; }), true) });
@@ -1084,6 +1115,7 @@ fine() {
 const S = RS.scene, E = S.elements, caps = E.filter(e => e.letter), veic = E.filter(e => e.type === 'vehicle');
 const man = [];
 if (caps.length < 2) man.push('Mancano punti fissi: ne servono almeno 2, ce ne sono ' + caps.length);
+if (!E.some(e => ['road', 'roadway', 'curva', 'roundabout'].indexOf(e.type) >= 0)) man.push('Manca la strada');
 if (!veic.length) man.push('Nessun veicolo sulla tavola');
 veic.forEach(v => { if (!v.direzione) man.push('Veicolo ' + v.label + ': controlla il verso della freccia (Gira se è al contrario)'); });
 if (!String((S.meta && S.meta.localita) || '').trim()) man.push('Nessuna via ha un nome');
@@ -1101,10 +1133,11 @@ let h = man.length ? '<div class="sk-man"><b>Da completare</b><ul>' + man.map(x 
 h += '<div class="sk-lista"><b>Misure da prendere, un punto fisso alla volta</b>' + (caps.length ? '<div>Punti fissi: ' + esc(caps.map(c => c.letter).join(', ')) + '</div>' : '') +
 (righe.length ? '<ul>' + righe.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<div>Ancora nessun punto da misurare</div>') +
 (extra.length ? '<div>Da misurare con Triangola: ' + esc(extra.join(' e ')) + '</div>' : '') + '</div>';
-const cond = RS.ui.puoCondividere();
+const cond = RS.ui.puoCondividere(), proc = !!(RS.procedura && RS.procedura.attiva());
 RS.ui.scelta({ titolo: 'Schizzo finito: e ora?', html: h, opzioni: [
-{ k: 'guidate', t: '▶ Passa alle misure', d: 'Misure guidate, una alla volta a caratteri grandi', primario: true },
-{ k: 'foto', t: '📷 Foto guidate', d: 'Una foto alla volta, dal generale al particolare' },
+proc ? { k: 'avanti', t: '▶ Avanti: foto', d: 'Una foto alla volta, dal generale al particolare; poi le misure', primario: true }
+: { k: 'foto', t: '📷 Foto guidate', d: 'Una foto alla volta, dal generale al particolare', primario: true },
+{ k: 'guidate', t: '📏 Passa alle misure', d: 'Misure guidate, una alla volta a caratteri grandi' },
 { k: 'modifica', t: '✋ Modifica il disegno', d: 'Sposta, gira e sistema gli oggetti, poi torna qui' },
 { k: 'pc', t: cond ? '📤 Porta sul PC' : '💾 Salva per il PC', d: cond ? 'Condividi la tavola e completala in ufficio' : 'Salva la tavola e completala in ufficio' },
 { k: 'esci', t: '✓ Chiudi lo schizzo', d: 'Torna a Seleziona' }
@@ -1112,7 +1145,8 @@ RS.ui.scelta({ titolo: 'Schizzo finito: e ora?', html: h, opzioni: [
 if (k === 'modifica') return this.inModifica();
 if (!k) return;
 this.esci();
-if (k === 'guidate') RS.ui.misureGuidate();
+if (k === 'avanti') RS.procedura.vai(4);
+else if (k === 'guidate') { if (proc) RS.procedura.vai(5); else RS.ui.misureGuidate(); }
 else if (k === 'foto') RS.fotoGuidate.apri();
 else if (k === 'pc') { if (cond) RS.ui.condividiTavola(); else RS.ui.action('salva'); }
 });

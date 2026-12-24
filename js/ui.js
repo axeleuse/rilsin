@@ -1750,6 +1750,7 @@ const menu = document.querySelector('.tb-menu:not([hidden])'); if (menu) { menu.
 if (vis('triPanel')) { if (this._triClosePanel) this._triClosePanel(); el('triPanel').hidden = true; return 'si'; }
 if (vis('layersPanel')) { el('layersPanel').hidden = true; return 'si'; }
 if (RS.coinvolti && RS.coinvolti.aperto()) { RS.coinvolti.indietro(); return 'si'; }
+if (RS.procedura && RS.procedura.schermoAperto()) { RS.procedura.chiudiSchermo(); return 'si'; }
 if (vis('fascicolo') && RS.fascicolo) { RS.fascicolo.act('back'); return 'si'; }
 if (vis('home')) {
 this.scelta({ titolo: 'Uscire da RILSIN?', testo: 'Il disegno aperto resta salvato nel telefono: alla prossima apertura lo ritrovi.',
@@ -2669,13 +2670,15 @@ page.innerHTML = '';
 if (note) note.textContent = 'Anteprima non disponibile: ' + e.message;
 }
 },
+METEO: ['', 'Sereno', 'Poco nuvoloso', 'Nuvoloso', 'Coperto', 'Nebbia', 'Foschia',
+'Pioggia debole', 'Pioggia', 'Pioggia intensa / Temporale', 'Grandine', 'Neve', 'Nevischio',
+'Strada bagnata', 'Ghiaccio / Gelo', 'Vento forte'],
+calcolaLuce(m) { return calcolaLuce(m || {}); },
 renderData() {
 RS.scene.applyMetaDefaults();
 const meta = RS.scene.meta;
 const F = (k, lbl, ph) => `<div class="gfield"><label>${lbl}</label><input data-meta="${k}" value="${escAttr(meta[k]||'')}" placeholder="${ph||''}"></div>`;
-const METEO = ['', 'Sereno', 'Poco nuvoloso', 'Nuvoloso', 'Coperto', 'Nebbia', 'Foschia',
-'Pioggia debole', 'Pioggia', 'Pioggia intensa / Temporale', 'Grandine', 'Neve', 'Nevischio',
-'Strada bagnata', 'Ghiaccio / Gelo', 'Vento forte'];
+const METEO = this.METEO;
 const MS = (k, lbl, opts) => `<div class="gfield"><label>${lbl}</label><select data-meta="${k}">${
 opts.map(o => `<option${o === (meta[k]||'') ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
 const head = `<h4>Intestazione del rilievo</h4><div class="grid2">

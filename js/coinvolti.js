@@ -16,7 +16,7 @@ classe: { t: 'Classe ambientale e CO2', ic: '🌿', ente: 'Portale dell\'Automob
 const TUTTE = Object.keys(VERIFICHE);
 const TITOLI = {};
 const titoloVer = k => (VERIFICHE[k] || { t: TITOLI[k] || k }).t;
-const NOMI_DOC = { libretto: 'Carta di circolazione', patente: 'Patente', documento: 'Documento d\'identità', docprop: 'Documento del proprietario', assicurazione: 'Documento assicurativo' };
+const NOMI_DOC = { libretto: 'Carta di circolazione', patente: 'Patente', documento: 'Documento d\'identità', targa: 'Targa o telaio sul veicolo', docprop: 'Documento del proprietario', assicurazione: 'Documento assicurativo' };
 const MESI_CF = 'ABCDEHLMPRST', OMO = 'LMNPQRSTUV';
 const DISP = [1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23];
 function carControllo(c) {
@@ -227,26 +227,81 @@ if (w[i].length > 16 && w[i].length <= 19) for (let k = 0; k + 16 <= w[i].length
 }
 return null;
 }
+const LT = '[A-HJ-NPR-TV-Z]';
+const TARGA_AUTO = new RegExp('(?:^|[^A-Z0-9])(' + LT + '{2})\\s?(\\d{3})\\s?(' + LT + '{2})(?![A-Z0-9])');
+const TARGA_MOTO = new RegExp('(?:^|[^A-Z0-9])(' + LT + '{2})\\s?(\\d{5})(?![A-Z0-9])');
 function trovaTarga(righe) {
-for (const r of righe) {
-const s = r.t.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ');
-const x = /\b([A-Z0-9]{2})\s?([A-Z0-9]{3})\s?([A-Z0-9]{2})\b/g; let m;
+const su = r => r.t.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ');
+const ord = righe.filter(r => /TARG/i.test(r.t)).concat(righe.filter(r => !/TARG/i.test(r.t)));
+for (const re of [TARGA_AUTO, TARGA_MOTO]) for (const r of ord) {
+const m = re.exec(su(r));
+if (m && (re === TARGA_AUTO || /TARG/i.test(r.t) || /^\W*(?:[AI]\W+)?[A-Z]{2}\s?\d{5}\W*$/i.test(r.t))) return { v: m.slice(1).join(''), conf: r.c };
+}
+for (const r of ord) {
+const s = su(r), x = /\b([A-Z0-9]{2})\s?([A-Z0-9]{3})\s?([A-Z0-9]{2})\b/g; let m;
 while ((m = x.exec(s))) {
-const fix = (t, cifre) => t.split('').map(ch => cifre ? (IN_CIFRA[ch] || ch) : (IN_LETTERA[ch] || ch)).join('');
-const t = fix(m[1], false) + fix(m[2], true) + fix(m[3], false);
-if (/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(t)) return { v: t, conf: r.c };
+const o = m[1] + m[2] + m[3];
+if (/\d\d$/.test(o) || (m[2].match(/\d/g) || []).length < 2) continue;
+const t = o.split('').map((ch, i) => i > 1 && i < 5 ? (IN_CIFRA[ch] || ch) : /[0OQ]/.test(ch) ? 'D' : (IN_LETTERA[ch] || ch)).join('');
+const cambi = t.split('').filter((ch, i) => ch !== o[i]).length;
+if (cambi <= 2 && TARGA_AUTO.test(t)) return { v: t, conf: Math.min(r.c, 0.8) };
 }
 }
 return null;
+}
+function leggiVeicolo(righe) {
+const o = {}, vin = telaio(righe.map(r => r.t).join('\n'), null);
+if (vin) o.telaio = vin;
+const senza = righe.filter(r => !vin || r.t.toUpperCase().replace(/[^A-Z0-9]/g, '').length < 15);
+const cand = senza.map(r => ({ t: r.t, c: r.c, a: (r.w || 0) * (r.h || 0) }));
+for (let i = 0; i + 1 < senza.length; i++) {
+const a = senza[i], b = senza[i + 1], u = a.t.toUpperCase().trim(), z = b.t.toUpperCase().trim();
+if (/^(I\s)?[A-Z]{2}$/.test(u) && /^\d{3}\s?(\d{2}|[A-Z]{2})$/.test(z)) cand.push({ t: u.slice(-2) + z.replace(/\s/g, ''), c: Math.min(a.c, b.c), a: (a.w || 0) * (a.h || 0) + (b.w || 0) * (b.h || 0) });
+if (/^X[A-Z0-9]{2}$/.test(u) && /^[A-Z0-9]{3}$/.test(z) && /\d/.test(u + z)) cand.push({ t: u + z, c: Math.min(a.c, b.c), a: 0 });
+}
+cand.sort((a, b) => b.a - a.a);
+o.targa = trovaTarga(cand);
+if (!o.targa) { const r = cand.find(k => /^X[A-Z0-9]{5}$/.test(k.t.toUpperCase().trim()) && (k.t.match(/\d/g) || []).length >= 2); if (r) o.targa = { v: r.t.toUpperCase().trim(), conf: r.c }; }
+if (!o.targa) {
+const r = cand.find(k => { const s = k.t.toUpperCase().replace(/[\s\-.·]/g, ''); return /^[A-Z0-9]{5,8}$/.test(s) && (s.match(/\d/g) || []).length >= 2 && /[A-Z]/.test(s); });
+if (r) o.targa = { v: r.t.toUpperCase().replace(/[\s\-.·]/g, ''), conf: 0.5, dubbio: true };
+}
+return o;
 }
 function cifraMrz(s) {
 let t = 0;
 for (let i = 0; i < s.length; i++) { const ch = s[i]; const v = ch === '<' ? 0 : /\d/.test(ch) ? +ch : ch.charCodeAt(0) - 55; t += v * [7, 3, 1][i % 3]; }
 return String(t % 10);
 }
+function numeroMrz(raw, chk, stato) {
+const lt = s => s.split('').map(c => IN_LETTERA[c] || c).join(''), cf = s => s.split('').map(c => IN_CIFRA[c] || c).join(''), k = cf(chk);
+const prove = [raw];
+if (stato === 'ITA') prove.push(lt(raw.slice(0, 2)) + cf(raw.slice(2, 7)) + lt(raw.slice(7)), lt(raw.slice(0, 2)) + cf(raw.slice(2)));
+const v = prove.find((s, i) => cifraMrz(s) === k && (i === 0 || /^[A-Z]{2}\d{5}(?:[A-Z]{2}|\d{2})$/.test(s)));
+return v ? v.replace(/</g, '') : '';
+}
 function leggiMrz(righe) {
 const L = righe.map(r => ({ t: r.t.toUpperCase().replace(/\s/g, '').replace(/[«‹(]/g, '<'), c: r.c }));
 const o = {};
+const z2 = s => s.split('').map(c => IN_CIFRA[c] || c).join('');
+let stato2 = '';
+for (const r of L) {
+const d = /^([A-Z0-9<]{9})([0-9OBSIZG])([A-Z<]{3})([0-9OBSIZG]{6})([0-9OBSIZG])([MFW<])([0-9OBSIZG]{6})([0-9OBSIZG])/.exec(r.t);
+if (!d) continue;
+const n = z2(d[4]), s = z2(d[7]), okN = cifraMrz(n) === z2(d[5]), okS = cifraMrz(s) === z2(d[8]);
+if (!okN && !okS) continue;
+stato2 = d[3];
+if (okN) o.nascita = { v: dataIt(n.slice(4, 6), n.slice(2, 4), n.slice(0, 2), true), conf: 1 };
+if (okS) o.scadenza = { v: dataIt(s.slice(4, 6), s.slice(2, 4), s.slice(0, 2), false), conf: 1 };
+if (d[6] !== '<') o.sesso = { v: d[6] === 'W' ? 'M' : d[6], conf: 1 };
+const num = numeroMrz(d[1], d[2], d[3]);
+if (num) o.numero = { v: num, conf: 1, tipo: L.some(x => /^P[A-Z<][A-Z]{3}[A-Z<]*<</.test(x.t)) || /PASSAPORTO|PASSPORT/.test(L.map(x => x.t).join(' ')) ? 'PASS' : 'CI' };
+break;
+}
+L.forEach(r => {
+if (/<</.test(r.t) && !/\d/.test(r.t) && (/^[ACIP]<[A-Z]{3}[A-Z]/.test(r.t) || (stato2 && /^[ACIP][A-Z]/.test(r.t) && r.t.slice(2, 5) === stato2))) r.t = r.t.slice(5);
+});
+const soggiorno = /SOGGIORNO|RESIDENCEPERMIT/.test(L.map(r => r.t).join(' '));
 L.forEach(r => {
 const d = /([0-9OBSIZG]{6})([0-9OBSIZG])([MFW<])([0-9OBSIZG]{6})([0-9OBSIZG])([A-Z]{3})/.exec(r.t);
 if (d && d[3] === 'W') d[3] = 'M';
@@ -257,8 +312,8 @@ if (cifraMrz(n) === z(d[2])) o.nascita = { v: dataIt(n.slice(4, 6), n.slice(2, 4
 if (cifraMrz(s) === z(d[5])) o.scadenza = { v: dataIt(s.slice(4, 6), s.slice(2, 4), s.slice(0, 2), false), conf: 1 };
 if (d[3] !== '<') o.sesso = { v: d[3], conf: 1 };
 }
-const n = /^[ACIP][A-Z<]([A-Z]{3})([A-Z0-9<]{9})(\d)/.exec(r.t);
-if (n && cifraMrz(n[2]) === n[3]) o.numero = { v: n[2].replace(/</g, ''), conf: 1, tipo: n[0][0] === 'P' ? 'PASS' : 'CI' };
+const n = /^[ACI][A-Z<]([A-Z]{3})([A-Z0-9<]{9})([0-9OBSIZG])/.exec(r.t);
+if (n && !o.numero && /\d/.test(n[2])) { const v = numeroMrz(n[2], n[3], n[1]); if (v) o.numero = { v, conf: 1, tipo: n[0].slice(0, 2) === 'IR' || (n[0][1] === 'R' && soggiorno) ? 'PS' : 'CI' }; }
 const nm = /^([A-Z]+(?:<[A-Z]+)*)<<([A-Z]+(?:<[A-Z]+)*)/.exec(r.t);
 if (nm && !/^[ACIP][A-Z<][A-Z]{3}[A-Z0-9<]{9}\d/.test(r.t) && !o.nominativo) o.nominativo = { v: titolo(nm[1].replace(/</g, ' ') + ' ' + nm[2].replace(/</g, ' ')), conf: r.c };
 });
@@ -268,8 +323,8 @@ function leggiPatente(righe) {
 const f = {};
 const etichette = s => {
 const t = ' ' + s.replace(/^\s*[Il|]\s*([.,])/, '1$1').replace(/(\d)(4\s?[abcdABCD]\s*[.,:])/g, '$1 $2') + ' ';
-const re = /\s(4\s?[abcdABCD]|[1-9])\s*[.,:]\s*/g; const pos = []; let m;
-while ((m = re.exec(t))) pos.push({ k: m[1].replace(/\s/g, '').toLowerCase(), da: m.index + m[0].length, a: m.index });
+const re = /\s(?:(4\s?[abcdABCD]|[1-9])\s*[.,:]\s*|(4[abcdABCD])\s+(?=[A-Z0-9]))/g; const pos = []; let m;
+while ((m = re.exec(t))) pos.push({ k: (m[1] || m[2]).replace(/\s/g, '').toLowerCase(), da: m.index + m[0].length, a: m.index });
 if (!pos.length) { const m0 = /^\s(4\s?[abcd]|[1-9])\s+(?=[A-Z0-9])/i.exec(t); if (m0) pos.push({ k: m0[1].replace(/\s/g, '').toLowerCase(), da: m0[0].length, a: 0 }); }
 return { t, pos };
 };
@@ -300,26 +355,41 @@ return o;
 function lettere(s) {
 return String(s || '').replace(/[A-Za-zÀ-ÿ0-9]+/g, w => (w.match(/[A-Za-zÀ-ÿ]/g) || []).length >= 2 && (w.match(/\d/g) || []).length <= 2 ? w.replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B') : w);
 }
+const nomeMarca = s => titolo(s).split(' ').map(w => /\d/.test(w) || /^(bmw|mg|ds|ktm|swm|byd|dr|daf|man|sym|tm|mv|vw|gac|tgb|cf|suv|gt|gti|tdi|hdi)$/i.test(w) ? w.toUpperCase() : w).join(' ');
+const nomeDitta = s => titolo(s).replace(/\b(srl|srls|spa|snc|sas|sapa|scarl|scrl)$/i, x => x.toUpperCase());
 function leggiLibretto(righe) {
 const o = {}, testo = righe.map(r => r.t).join('\n');
-const campo = cod => {
-const re = new RegExp('[(\\[]\\s*' + cod + '\\s*[)\\]]\\s*([^\\n(\\[]+)', 'i'), m = re.exec(testo);
+const campo = (cod, stretto) => {
+const re = new RegExp('[(\\[]\\s*' + cod + '\\s*[)\\]]\\s*([^\\n(\\[]+)', 'i'); let m = re.exec(testo);
+if (!m && stretto) m = new RegExp('(?:^|\\n)[ \\t(\\[]*' + stretto + '[ \\t.:)\\]]+([^\\n(\\[]+)', 'i').exec(testo);
 if (!m) return null;
 const r = righe.find(x => x.t.indexOf(m[1].trim()) >= 0);
 return { v: m[1].trim(), conf: r ? r.c : 0.8 };
 };
 const a = campo('A'), t = a ? leggiTarga(a.v) : null;
-if (t && t.ok) o.targa = { v: t.t, conf: a.conf }; else { const tt = trovaTarga(righe); if (tt) o.targa = tt; }
+if (t && t.ok) o.targa = { v: t.t, conf: a.conf }; else { const tt = (a && trovaTarga([{ t: a.v, c: a.conf }])) || trovaTarga(righe); if (tt) o.targa = tt; }
 const bm = /[(\[]\s*B\s*[)\]]\s*([\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{2,4})/i.exec(testo), b8 = /[(\[]\s*B\s*[)\]]\s*(\d{2})(\d{2})(\d{4})\b/.exec(testo);
+const bs = !bm && !b8 && campo('B', 'B');
+if (bs && /^\s*[\dOIl]{1,2}\s*[\/.\-]/.test(bs.v)) { const dd = trovaData(bs.v); if (dd) o.immatricolazione = { v: dd, conf: 0.9 }; }
 if (bm) { const dd = trovaData(bm[1]); if (dd) o.immatricolazione = { v: dd, conf: 0.95 }; }
 else if (b8) { const dd = dataIt(b8[1], b8[2], b8[3]); if (dd) o.immatricolazione = { v: dd, conf: 0.85 }; }
-const d1 = campo('[DO0]\\.?\\s?1'), d3 = campo('[DO0]\\.?\\s?3');
-if (d1 || d3) o.marca = { v: titolo([d1 && d1.v, d3 && d3.v].filter(Boolean).join(' ')), conf: Math.min(d1 ? d1.conf : 1, d3 ? d3.conf : 1) };
-const c1 = campo('C\\.?\\s?[12]\\.?\\s?1'), c2 = campo('C\\.?\\s?[12]\\.?\\s?2'), c3 = campo('C\\.?\\s?[12]\\.?\\s?3');
-if (c1) o.proprietario = { v: titolo([c1.v, c2 && c2.v].filter(Boolean).join(' ')), conf: Math.min(c1.conf, c2 ? c2.conf : 1) };
+const d1 = campo('[DO0]\\.?\\s?1', 'D\\.? ?1'), d3 = campo('[DO0]\\.?\\s?3', 'D\\.? ?3');
+if (d1 || d3) o.marca = { v: nomeMarca([d1 && d1.v, d3 && d3.v].filter(Boolean).join(' ')), conf: Math.min(d1 ? d1.conf : 1, d3 ? d3.conf : 1) };
+const c1 = campo('C\\.?\\s?[12]\\.?\\s?1', 'C\\.? ?[12]\\.? ?1'), c2 = campo('C\\.?\\s?[12]\\.?\\s?2', 'C\\.? ?[12]\\.? ?2'), c3 = campo('C\\.?\\s?[12]\\.?\\s?3', 'C\\.? ?[12]\\.? ?3');
+if (c1) o.proprietario = { v: nomeDitta([c1.v, c2 && c2.v].filter(Boolean).join(' ')), conf: Math.min(c1.conf, c2 ? c2.conf : 1) };
 if (c3) o.residenza = { v: titolo(c3.v), conf: c3.conf };
 const vin = telaio(testo, campo('E'));
 if (vin) o.telaio = vin;
+const j = campo('J', 'J'), jm = j && /^([MNL])\s?([1-7Il|])\s?(e?)(?![A-Z0-9])/i.exec(j.v);
+if (jm) {
+const n = /[1-7]/.test(jm[2]) ? jm[2] : '1', k = jm[1].toUpperCase() + n;
+const tp = k === 'M1' ? 'auto' : /^M[23]/.test(k) ? 'bus' : /^N[123]/.test(k) ? 'autocarro' : /^L[12]/.test(k) ? 'ciclomotore' : /^L[34]/.test(k) ? 'moto' : '';
+if (tp) o.tipo = { v: tp, conf: j.conf };
+}
+const v7 = campo('V\\.?\\s?7', 'V\\. ?7'), co = v7 && /^(\d{2,3})(?:[.,]\d+)?(?!\d)/.exec(v7.v);
+if (co && +co[1] >= 10 && +co[1] <= 600) o.co2 = { v: co[1], conf: v7.conf };
+const eu = /\bEURO\s?([1-6])\s?([A-Z](?:-?TEMP|-?ISC(?:-?FCM)?)?)?(?![A-Z0-9]|[.,]\d)/i.exec(testo);
+if (eu) o.euro = { v: 'Euro ' + eu[1] + (eu[2] || '').toUpperCase(), conf: 0.9 };
 return o;
 }
 function telaio(testo, campoE) {
@@ -333,6 +403,7 @@ let s = '';
 for (let k = i; k < Math.min(parole.length, i + 2); k++) {
 if (k > i && /\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}/.test(parole[k])) break;
 s += parole[k]; const p = pulito(s);
+if ((s.match(/\d/g) || []).length < 3) continue;
 if (p.length === 17 && valido(p)) return { v: p, conf: 0.85 };
 if (p.length === 18 && p[0] === 'E' && valido(p.slice(1))) return { v: p.slice(1), conf: 0.85 };
 if (p.length > 18) break;
@@ -343,9 +414,25 @@ return null;
 const COMPAGNIE = ['Allianz Direct', 'Allianz', 'Generali', 'Genertel', 'Alleanza', 'UnipolSai', 'Unipol', 'Linear', 'AXA', 'Quixa', 'Zurich Connect', 'Zurich', 'Reale Mutua', 'Italiana Assicurazioni', 'Cattolica', 'Groupama', 'Sara Assicurazioni', 'Vittoria', 'HDI', 'ITAS', 'Verti', 'Genialloyd', 'Prima', 'ConTe', 'Direct Line', 'Helvetia', 'Bene Assicurazioni', 'Nobis', 'Elba', 'Tua Assicurazioni', 'Arca', 'Amissima', 'Net Insurance', 'Aviva', 'Mapfre', 'Admiral', 'Ergo', 'Revo', 'Assimoco', 'Crédit Agricole', 'Intesa Sanpaolo', 'BCC Assicurazioni', 'Poste Assicura', 'Lloyd\'s'];
 function leggiAssicurazione(righe) {
 const o = {}, testo = righe.map(r => r.t).join('\n'), su = testo.toUpperCase();
+const COMUNI = /^(Generali|Prima|ConTe|Linear|Arca|Elba|Vittoria|Ergo|Revo|Alleanza|Cattolica|Nobis)$/;
+let punti = 0;
+righe.forEach(r => {
+const u = r.t.toUpperCase();
 for (const c of COMPAGNIE) {
-const i = su.indexOf(c.toUpperCase());
-if (i >= 0) { const r = righe.find(x => x.t.toUpperCase().indexOf(c.toUpperCase()) >= 0); o.compagnia = { v: c, conf: r ? r.c : 0.9 }; break; }
+const n = c.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const accanto = new RegExp('(?:^|[^A-ZÀ-Ü0-9])' + n + '\\s*[,.\\-]?\\s*(?:ITALIA|ASSICURAZION|S\\.?\\s?P\\.?\\s?A|\\.?IT\\b|INSURANCE)').test(u) && !new RegExp('(?:CONDIZIONI|NORME|DATI|VIA|PIAZZA|CORSO|VIALE)\\s+' + n).test(u);
+const sola = new RegExp('^[^A-Z0-9]*' + n + '[^A-Z0-9]*$').test(u);
+const detta = new RegExp('(?:COMPAGNIA|IMPRESA|ASSICURATORE|ASSICURAZIONI)[^A-Z0-9]+(?:DI ASSICURAZIONE[^A-Z0-9]+)?' + n + '(?![A-ZÀ-Ü0-9])').test(u);
+const parola = new RegExp('(?:^|[^A-ZÀ-Ü0-9])' + n + '(?![A-ZÀ-Ü0-9])').test(u) || (c.length >= 7 && u.indexOf(c.toUpperCase()) >= 0);
+const p = accanto || detta ? 3 : sola ? 2 : parola && !COMUNI.test(c) ? 1.5 : 0;
+if (p > punti) { punti = p; o.compagnia = { v: c, conf: p >= 2 ? r.c : Math.min(r.c, 0.88) }; }
+if (p) break;
+}
+});
+for (let i = 0; i < righe.length && !o.polizza; i++) {
+const e = /P[O0][LIF1!][IL1!]?Z{1,2}A(.*)$/i.exec(righe[i].t); if (!e) continue;
+const m = /^[^\d]{0,14}(\d{2,}(?: \d{2,})+)(?![\d\/.\-])/.exec(/\d/.test(e[1]) ? e[1] : (righe[i + 1] || { t: '' }).t);
+if (m && m[1].replace(/ /g, '').length >= 6) o.polizza = { v: m[1].replace(/ /g, ''), conf: righe[i].c };
 }
 const ETP = /(?:P[O0][LIF1!][IL1!]?Z{1,2}A|CONTRATTO|CERTIFICATO)\D{0,14}?([A-Z0-9][A-Z0-9\/\-.]{4,})/i;
 for (let i = 0; i < righe.length && !o.polizza; i++) {
@@ -355,9 +442,14 @@ const m = ETP.exec(t);
 if (m && /\d{3}/.test(m[1]) && !/^\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}$/.test(m[1])) { o.polizza = { v: m[1].toUpperCase(), conf: righe[i].c }; break; }
 }
 }
-const dopoAl = t => { const m = /(?:FINO\s+AL|\bAL)\s*[:.]?\s*([\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{2,4})/i.exec(t); return m ? trovaData(m[1]) : ''; };
+const dopoAl = t => { const m = /(?:FINO\s+AL|\bAL)(?:LE\s+(?:ORE\s+)?[\d.:,]{1,5}\s+DEL(?:\s+GIORNO)?)?\s*[:.]?\s*([\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{1,2}\s*[\/.\-]\s*[\dOIl]{2,4})/i.exec(t); return m ? trovaData(m[1]) : ''; };
 for (const r of righe) { if (/SCAD/i.test(r.t)) { const d = trovaData(r.t.replace(/^.*?SCAD\w*/i, '')); if (d) { o.scadenza = { v: d, conf: r.c }; break; } } }
 if (!o.scadenza) for (const r of righe) { const d = dopoAl(r.t); if (d) { o.scadenza = { v: d, conf: r.c }; break; } }
+if (!o.scadenza) for (let i = 0; i < righe.length && !o.scadenza; i++) {
+if (!/SCAD/i.test(righe[i].t) || /RATA/i.test(righe[i].t)) continue;
+let D = null;
+righe.slice(i + 1, i + 3).forEach(r => (r.t.match(/\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{4}/g) || []).forEach(x => { const d = trovaData(x), k = d && inData(d); if (k && (!D || k > D)) { D = k; o.scadenza = { v: d, conf: Math.min(r.c, 0.88) }; } }));
+}
 const t = trovaTarga(righe); if (t) o.targa = t;
 return o;
 }
@@ -437,11 +529,17 @@ return o;
 }
 function proposte(tipo, righe, perVeicolo) {
 const P = [], pre = tipo === 'docprop' ? 'proprietario.' : perVeicolo ? 'conducente.' : '';
-const add = (p, lab, x) => { if (x && x.v) P.push({ p, lab, v: x.v, conf: x.conf == null ? 1 : x.conf }); };
+const add = (p, lab, x) => { if (x && x.v) P.push(Object.assign({ p, lab, v: x.v, conf: x.conf == null ? 1 : x.conf }, x.dubbio ? { dubbio: true } : null)); };
+if (tipo === 'targa') {
+const f = leggiVeicolo(righe);
+add('targa', f.targa && f.targa.dubbio ? 'Targa (non nel formato italiano)' : 'Targa', f.targa); add('telaio', 'Telaio', f.telaio);
+return P;
+}
 const cf = trovaCF(righe);
 if (tipo === 'libretto') {
 const l = leggiLibretto(righe);
 add('targa', 'Targa', l.targa); add('marca', 'Marca e modello', l.marca); add('telaio', 'Telaio', l.telaio); add('immatricolazione', 'Prima immatricolazione', l.immatricolazione);
+add('tipo', 'Tipo di veicolo', l.tipo); add('euro', 'Classe ambientale', l.euro); add('co2', 'CO2 (g/km)', l.co2);
 add('proprietario.nominativo', 'Proprietario', l.proprietario);
 add('proprietario.residenza', 'Residenza del proprietario', l.residenza);
 return P;
@@ -478,7 +576,7 @@ add(pre + 'docEnte', 'Rilasciato da', pt.ente); add(pre + 'docScadenza', 'Scaden
 const n = u(mz.numero, id.numero);
 if (n) { add(pre + 'docTipo', 'Documento', { v: n.tipo || 'CI', conf: 1 }); add(pre + 'docNumero', 'Numero documento', n); }
 add(pre + 'docEnte', 'Rilasciato da', id.ente);
-add(pre + 'docScadenza', 'Scadenza documento', u(mz.scadenza, id.scadenza));
+if (n || !/TESSERA\s+SANITARIA|ASSICURAZIONE\s+MALATTIA/i.test(righe.map(r => r.t).join(' '))) add(pre + 'docScadenza', 'Scadenza documento', u(mz.scadenza, id.scadenza));
 }
 return P;
 }
@@ -718,10 +816,7 @@ if (this.vista === 'lista') { this.chiudi(); return; }
 if (this.vista === 'persona' && this.ctx && this.ctx.veicolo) { this.veicolo(this.ctx.veicolo); return; }
 this.lista();
 },
-passi() {
-if (!RS.procedura || !RS.procedura.attiva()) return '';
-return '<div class="cv-proc">Procedura guidata · passo 1 di 5</div><div class="cv-passi"><i class="cur"></i><i></i><i></i><i></i><i></i></div>';
-},
+passi() { return RS.procedura ? RS.procedura.barra(2) : ''; },
 lista() {
 this.vista = 'lista'; this.obj = null; this.ctx = null;
 el('cvTit').textContent = 'Coinvolti'; el('cvIndT').textContent = 'Chiudi';
@@ -824,6 +919,7 @@ el('cvBody').innerHTML = this.passi() +
 `<div class="cv-sez">Veicolo</div>
         ${senzaLibretto(v) ? '' : `<div class="cv-bott">${this.fotoDoc('libretto', 'Carta di circolazione')}</div>`}
         <div class="cv-due">${this.f('Lettera (come sul disegno)', 'lettera', { sel: this.lettereLibere(v) })}${this.f('Tipo', 'tipo', { sel: TIPI })}</div>
+        ${senzaTarga(v) || conContrassegno(v) ? '' : `<div class="cv-bott">${this.fotoDoc('targa', 'Targa o telaio sul veicolo')}</div>`}
         ${senzaTarga(v) && !v.targa ? '' : conContrassegno(v) ? this.f('Contrassegno', 'targa', { maiusc: true }) : this.f('Targa', 'targa', { maiusc: true, esito: true, ph: 'AB123CD' })}${this.f('Marca e modello', 'marca', { ph: senzaTarga(v) ? 'Bianchi, da città' : conContrassegno(v) ? 'marca e modello' : 'Fiat Panda' })}
         ${senzaLibretto(v) ? this.f('Telaio (se presente)', 'telaio', { maiusc: true, max: 17 }) : `<div class="cv-due">${this.f('Telaio', 'telaio', { maiusc: true, max: 17 })}${this.f('Prima immatricolazione', 'immatricolazione', { ph: 'gg/mm/aaaa' })}</div>`}
         ${np ? '' : `<div class="cv-due">${this.f('Classe ambientale', 'euro', { ph: 'Euro 6' })}${this.f('CO2 (g/km)', 'co2', { tel: true })}</div>`}
@@ -941,7 +1037,7 @@ if (d) return this.scattaDoc(d.dataset.doc, d.textContent.replace(/[📷✓]/g, 
 const b = ev.target.closest('[data-cv]'); if (!b) return;
 const a = b.dataset.cv, c = dati();
 if (a === 'indietro') return this.indietro();
-if (a === 'avanti') { this.chiudi(); return RS.procedura.vai(2); }
+if (a === 'avanti') { this.chiudi(); return RS.procedura.vai(3); }
 if (a === 'scambio') return this.scambioDati();
 if (a === 'vertutto') return this.verificaTutto();
 if (a.startsWith('ver:')) return this.verifica(a.slice(4));
@@ -984,28 +1080,20 @@ descrDoc(tipo) {
 const o = this.obj, v = this.vista === 'veicolo' ? o : null;
 const chi = v ? (v.conducente && v.conducente.nominativo) : o.nominativo;
 const di = v ? 'Veicolo ' + v.lettera : (this.ctx.veicolo ? 'Passeggero del veicolo ' + ((dati().veicoli.find(x => x.id === this.ctx.veicolo) || {}).lettera || '') : this.ctx.gruppo === 'pedoni' ? 'Pedone' : 'Testimone');
-const cosa = { libretto: 'carta di circolazione', patente: 'patente di guida del conducente', documento: v ? 'documento d\'identità del conducente' : 'documento d\'identità', docprop: 'documento d\'identità del proprietario', assicurazione: 'documento assicurativo' }[tipo] || 'documento';
+const cosa = { libretto: 'carta di circolazione', targa: 'targa o telaio sul veicolo', patente: 'patente di guida del conducente', documento: v ? 'documento d\'identità del conducente' : 'documento d\'identità', docprop: 'documento d\'identità del proprietario', assicurazione: 'documento assicurativo' }[tipo] || 'documento';
 const nome = tipo === 'docprop' && v ? v.proprietario && v.proprietario.nominativo : chi;
-return di + ': ' + cosa + (nome && tipo !== 'libretto' && tipo !== 'assicurazione' ? ' ' + nome : '') + '.';
+return di + ': ' + cosa + (nome && tipo !== 'libretto' && tipo !== 'targa' && tipo !== 'assicurazione' ? ' ' + nome : '') + '.';
 },
 scattaDoc(tipo) {
-const guida = this.chiaveDoc(tipo), descr = this.descrDoc(tipo), vista = this.vista, obj = this.obj;
+const guida = this.chiaveDoc(tipo), descr = this.descrDoc(tipo), vista = this.vista, obj = this.obj, ctx = Object.assign({}, this.ctx);
 const fatto = src => {
 if (!src) return;
 RS.fascicolo.aggiungiDocumento(src, descr, guida);
 if (RS.ui.vibra) RS.ui.vibra('50');
 RS.ui.toast('Foto del documento nella scheda (non nel fascicolo)', 2500);
 if (this.aperto() && this.obj === obj) { if (vista === 'veicolo') this.veicolo(obj.id); else this.personaVista(this.ctx.gruppo, obj.id, this.ctx.veicolo); }
-if (window.RilsinAndroid && RilsinAndroid.leggiDocumento && (!RilsinAndroid.puoLeggere || RilsinAndroid.puoLeggere())) {
-this._lettura = { tipo, obj, vista, guida, ctx: Object.assign({}, this.ctx) };
-RS.ui.toast('📖 Leggo il documento…', 30000);
-RilsinAndroid.leggiDocumento();
-} else if (RS.ocrWeb && RS.ocrWeb.disponibile()) {
-const L = this._lettura = { tipo, obj, vista, guida, ctx: Object.assign({}, this.ctx) };
-RS.ui.toast('📖 Leggo il documento… (qualche secondo)', 90000);
-RS.ocrWeb.leggi(src).then(d => { if (this._lettura === L) this.testoLetto(d, null); })
-.catch(() => { if (this._lettura === L) this.testoLetto(null, 'Lettura del documento non riuscita: la foto è nella scheda, scrivi i dati a mano.'); });
-}
+const android = !!(window.RilsinAndroid && RilsinAndroid.leggiDocumento && (!RilsinAndroid.puoLeggere || RilsinAndroid.puoLeggere()));
+if (android || (RS.ocrWeb && RS.ocrWeb.disponibile())) this.leggi({ tipo, obj, vista, guida, ctx, android, src: android ? null : src });
 };
 const A = window.RilsinAndroid;
 const prendi = k => {
@@ -1021,45 +1109,75 @@ i.click();
 };
 const telefono = !!A || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
 if (!telefono) return prendi('file');
-RS.ui.scelta({ titolo: NOMI_DOC[tipo] || 'Documento', testo: 'Documento intero, dritto, da vicino e senza riflessi del flash.', opzioni: [
+RS.ui.scelta({ titolo: NOMI_DOC[tipo] || 'Documento', testo: tipo === 'targa' ? 'Targa di fronte e da vicino, senza riflessi. Va bene anche la targhetta con il numero di telaio.' : 'Documento intero, dritto, da vicino e senza riflessi del flash.', opzioni: [
 { k: 'foto', t: '📷 Scatta una foto', primario: true },
 { k: 'galleria', t: '🖼 Prendi dalla galleria', d: 'Una foto o una scansione già nel telefono' }] }).then(k => { if (k) prendi(k); });
 },
 letti: {},
+_coda: [],
+leggi(L) {
+if (this._lettura && this._lettura.android && Date.now() - this._lettura.da > 120000) this._lettura = null;
+if (this._lettura) {
+const saltata = L.android && this._coda.length > 0;
+if (L.android) this._coda = [];
+this._coda.push(L);
+RS.ui.toast(saltata ? 'Leggo questa foto appena finisco la precedente. Quella in mezzo resta nella scheda senza lettura: per leggerla riprendila dalla galleria.' : 'Leggo anche questa appena finisco la precedente', saltata ? 7000 : 3000);
+return;
+}
+this._lettura = L; L.da = Date.now();
+RS.ui.toast(L.tipo === 'targa' ? '📖 Leggo la targa…' : '📖 Leggo il documento… (qualche secondo)', L.android ? 30000 : 90000);
+if (L.android) { RilsinAndroid.leggiDocumento(); return; }
+const src = L.src; L.src = null;
+RS.ocrWeb.leggi(src).then(d => { if (this._lettura === L) this.testoLetto(d, null); })
+.catch(() => { if (this._lettura === L) this.testoLetto(null, 'Lettura non riuscita: la foto è nella scheda, scrivi i dati a mano.'); });
+},
 testoLetto(dati, err) {
 const L = this._lettura; this._lettura = null;
 if (!L) return;
+if (this._coda.length) setTimeout(() => { if (!this._lettura && this._coda.length) this.leggi(this._coda.shift()); }, 400);
 if (err) { RS.ui.toast(err, 6000); return; }
-RS.ui.toast('Documento letto', 1200);
+RS.ui.toast(L.tipo === 'targa' ? 'Foto letta' : 'Documento letto', 1200);
 const righe = ((dati && dati.righe) || []).filter(r => r && r.t);
-this.proponi(L, righe);
+const libera = () => { const m = el('sceltaModal'); return !m || m.hidden; };
+const mostra = () => { if (libera()) this.proponi(L, righe); else setTimeout(mostra, 300); };
+mostra();
+},
+stessoProprietario(v) {
+const a = v.conducente || {}, b = v.proprietario || {}, n = s => senzaAccenti(s).split(/[^A-Z]+/).filter(Boolean).sort().join(' ');
+if (!a.nominativo || n(a.nominativo) !== n(b.nominativo)) return false;
+if (['cf', 'nascita'].some(k => a[k] && b[k] && String(a[k]).toUpperCase() !== String(b[k]).toUpperCase())) return false;
+if (!a.residenza && b.residenza) { a.residenza = b.residenza; (this.letti[v.id] = this.letti[v.id] || new Set()).add('conducente.residenza'); }
+return true;
 },
 proponi(L, righe) {
 const obj = L.obj, P = proposte(L.tipo, righe, L.vista === 'veicolo');
-const tutto = righe.length ? '<details class="cv-letto"><summary>Tutto il testo letto (' + righe.length + ' righe)</summary>' + righe.map(r => esc(r.t)).join('<br>') + '</details>' : '';
+const tutto = righe.length ? '<details class="cv-letto"><summary>Tutto il testo letto (' + righe.length + (righe.length === 1 ? ' riga' : ' righe') + ')</summary>' + righe.map(r => esc(r.t)).join('<br>') + '</details>' : '';
 if (!P.length) {
-RS.ui.scelta({ titolo: 'Documento letto', html: '<p class="scelta-testo">Non ho riconosciuto dati da inserire. La foto è nella scheda: scrivi i dati a mano, oppure rifai la foto più da vicino, dritta e senza riflessi.</p>' + tutto, opzioni: [] });
+RS.ui.scelta({ titolo: L.tipo === 'targa' ? 'Targa non riconosciuta' : 'Documento letto', html: '<p class="scelta-testo">Non ho riconosciuto dati da inserire. La foto è nella scheda: scrivi i dati a mano, oppure rifai la foto più da vicino, dritta e senza riflessi.</p>' + tutto,
+opzioni: this.aperto() && this.obj === obj ? [{ k: 'rifai', t: '📷 Rifai la foto', primario: true }] : [] }).then(k => { if (k === 'rifai' && this.aperto() && this.obj === obj) this.scattaDoc(L.tipo); });
 return;
 }
+const n = righe.reduce((a, r) => a + r.t.length, 0), chiara = n ? righe.reduce((a, r) => a + (r.c == null ? 1 : r.c) * r.t.length, 0) / n : 1;
 const DOC = { CI: 'Carta d\'identità', PAT: 'Patente', PASS: 'Passaporto' };
-const html = '<p class="scelta-testo">Controlla ogni dato con il documento in mano; ⚠ indica una lettura incerta.</p>' + P.map((x, i) => {
-const vis = /docTipo$/.test(x.p) ? (DOC[x.v] || x.v) : x.v;
+DOC.PS = 'Permesso di soggiorno';
+const mostra = (p, v) => /docTipo$/.test(p) ? (DOC[v] || v) : p === 'tipo' ? nomeTipo(v) : v;
+const html = '<p class="scelta-testo">' + (L.tipo === 'targa' ? 'Controlla la targa sul veicolo' : 'Controlla ogni dato con il documento in mano') + '; ⚠ indica una lettura incerta.</p>' +
+(chiara < 0.85 ? '<p class="scelta-testo"><b>⚠ La foto si legge male:</b> conviene rifarla più da vicino, ferma e senza riflessi.</p>' : '') + P.map((x, i) => {
+const vis = mostra(x.p, x.v);
 if (x.solo) {
 const t = leggiTarga(obj.targa), diversa = t && t.t !== x.v;
 return `<div class="cv-prop solo"><span><small>${esc(x.lab)}</small><b>${esc(vis)}</b>${diversa ? '<small class="ko">⚠ diversa dalla targa della scheda (' + esc(t.t) + ')</small>' : ''}</span></div>`;
 }
 const ora = getP(obj, x.p), uguale = ora && String(ora).toUpperCase() === String(x.v).toUpperCase();
-return `<label class="cv-prop"><input type="checkbox" data-prop="${i}"${!ora || uguale ? ' checked' : ''}><span><small>${esc(x.lab)}${x.conf < 0.9 ? ' ⚠' : ''}</small><b>${esc(vis)}</b>${ora && !uguale ? '<small>ora: ' + esc(/docTipo$/.test(x.p) ? (DOC[ora] || ora) : ora) + '</small>' : ''}</span></label>`;
+return `<label class="cv-prop"><input type="checkbox" data-prop="${i}"${(!ora || uguale) && !x.dubbio ? ' checked' : ''}><span><small>${esc(x.lab)}${x.conf < 0.9 ? ' ⚠' : ''}</small><b>${esc(vis)}</b>${ora && !uguale ? `<small${x.p === 'targa' || x.p === 'telaio' ? ' class="ko"' : ''}>${x.p === 'targa' || x.p === 'telaio' ? '⚠ diverso da quello della scheda: ' : 'ora: '}` + esc(mostra(x.p, ora)) + '</small>' : ''}</span></label>`;
 }).join('') + tutto;
-RS.ui.scelta({ titolo: 'Dati letti dal documento', html, opzioni: [{ k: 'ok', t: '✓ Inserisci i dati scelti', primario: true }] }).then(k => {
+RS.ui.scelta({ titolo: L.tipo === 'targa' ? 'Dati letti dalla foto' : 'Dati letti dal documento', html, opzioni: [{ k: 'ok', t: '✓ Inserisci i dati scelti', primario: true }] }).then(k => {
 if (k !== 'ok') return;
 const scelti = Array.from(document.querySelectorAll('#sceltaModal [data-prop]')).filter(i => i.checked).map(i => P[+i.dataset.prop]);
 if (!scelti.length) return;
 scelti.forEach(x => setP(obj, x.p, x.v));
-if (scelti.some(x => x.p === 'proprietario.nominativo')) {
-const c = String((obj.conducente && obj.conducente.nominativo) || '').toUpperCase(), pr = String(getP(obj, 'proprietario.nominativo') || '').toUpperCase();
-obj.propUguale = !!c && c === pr;
-}
+if (scelti.some(x => x.p === 'proprietario.nominativo')) obj.propUguale = this.stessoProprietario(obj);
+else if (L.vista === 'veicolo' && !obj.propUguale && scelti.some(x => x.p === 'conducente.nominativo')) obj.propUguale = this.stessoProprietario(obj);
 const s = this.letti[obj.id] = this.letti[obj.id] || new Set();
 scelti.forEach(x => s.add(x.p));
 salva(true);
@@ -1588,15 +1706,24 @@ if (pdf) RS.ui.toast('Il PDF «' + nomeFile + '» è nella cartella Download: al
 }
 };
 const PASSI = [
+{ t: 'Luogo', d: 'Via, data e ora, posizione, meteo e soccorsi' },
 { t: 'Dati dei coinvolti', d: 'Veicoli, conducenti, assicurazioni, passeggeri, pedoni e testimoni, con le foto dei documenti' },
-{ t: 'Disegno', d: 'Schizzo col dito: strade, veicoli A, B… e tracce' },
+{ t: 'Disegno', d: 'Schizzo col dito: strade, veicoli A, B…, tracce e punti fissi' },
+{ t: 'Foto', d: 'Le foto guidate, dal generale al particolare, con i punti già segnati a terra' },
 { t: 'Misure', d: 'Le misure guidate, una alla volta, con l\'esito' },
-{ t: 'Foto', d: 'Le foto guidate, dal generale al particolare' },
-{ t: 'Atti', d: 'Controllo di che cosa manca, verbale, scambio dati, fascicolo e planimetria' }
+{ t: 'Controllo e atti', d: 'Che cosa manca, poi verbale, scambio dati, fascicolo e planimetria' }
 ];
+const N = PASSI.length;
+const SOCCORSI = [['', '—'], ['prima', 'Rilievi eseguiti prima dell\'intervento dei soccorsi sanitari.'], ['dopo', 'Rilievi eseguiti dopo l\'intervento dei soccorsi sanitari.'], ['no', 'Soccorsi sanitari non intervenuti.']];
+const UFFICIO = new Set(['operatore', 'nord', 'legenda', 'metodo', 'soccorsi']);
 const P = {
-attiva() { const p = S().meta && S().meta.procedura; return !!(p && p.attiva); },
-passo() { const p = S().meta && S().meta.procedura; return (p && p.passo) || 1; },
+dati() {
+const p = S().meta && S().meta.procedura;
+if (p && p.v !== 3) { p.passo = (p.v === 2 ? { 2: 2, 3: 3, 4: 4, 5: 5, 6: 4, 7: 6 } : { 1: 2, 2: 3, 3: 5, 4: 4, 5: 6 })[p.passo] || 1; p.v = 3; }
+return p;
+},
+attiva() { const p = this.dati(); return !!(p && p.attiva); },
+passo() { const p = this.dati(); return (p && p.passo) || 1; },
 nuova() {
 RS.ui.confermaSostituzione('creare una nuova tavola').then(ok => {
 if (!ok) return;
@@ -1605,51 +1732,153 @@ if (RS.home && RS.home.hide) RS.home.hide(true);
 this.avvia();
 });
 },
-avvia() { S().meta.procedura = { attiva: true, passo: 1 }; salva(true); this.chip(); this.vai(1); },
+avvia() { S().meta.procedura = { attiva: true, passo: 1, v: 3 }; salva(true); this.chip(); this.vai(1); },
 stop() { if (S().meta) delete S().meta.procedura; salva(true); this.chip(); RS.ui.toast('Procedura chiusa: si continua liberamente', 3000); },
+barra(n) {
+return this.attiva() ? '<div class="cv-proc">Procedura guidata · passo ' + n + ' di ' + N + '</div><div class="cv-passi">' + PASSI.map((x, i) => `<i class="${i + 1 < n ? 'ok' : i + 1 === n ? 'cur' : ''}"></i>`).join('') + '</div>' : '';
+},
+mancaDisegno() {
+const E = S().elements, l = [];
+if (!E.some(e => ['road', 'roadway', 'curva', 'roundabout'].indexOf(e.type) >= 0)) l.push('la strada');
+if (!veicoliDisegnati().length) l.push('i veicoli');
+const c = E.filter(e => e.letter).length; if (c < 2) l.push(c ? 'un altro punto fisso' : 'due punti fissi');
+return l;
+},
+misure() { const m = S().misure || []; return { tot: m.length, prese: m.filter(x => x.val !== '' && x.val != null).length }; },
 stato(n) {
-if (n === 1) { const r = riassunto(); return r.veicoli + r.pedoni ? (r.manca ? '⚠ ' + r.manca + (r.manca === 1 ? ' dato mancante' : ' dati mancanti') : '✓ completi') : 'da fare'; }
-if (n === 2) { const v = veicoliDisegnati().length; return v ? '✓ ' + v + (v === 1 ? ' veicolo disegnato' : ' veicoli disegnati') : 'da fare'; }
+const m = S().meta || {};
+if (n === 1) {
+const l = [['localita', 'via'], ['data', 'data e ora'], ['coordinate', 'posizione'], ['condizioni', 'meteo']].filter(x => !String(m[x[0]] || '').trim()).map(x => x[1]);
+return l.length === 4 ? 'da fare' : l.length ? '⚠ manca: ' + l.join(', ') : '✓ completo';
+}
+if (n === 2) { const r = riassunto(); return r.veicoli + r.pedoni ? (r.manca ? '⚠ ' + r.manca + (r.manca === 1 ? ' dato mancante' : ' dati mancanti') : '✓ completi') : 'da fare'; }
+if (n === 3) {
+if (!S().elements.length) return 'da fare';
+const v = veicoliDisegnati().length, l = this.mancaDisegno();
+return (l.length ? '⚠ manca: ' + l.join(', ') : '✓') + (v ? (l.length ? ' · ' : ' ') + v + (v === 1 ? ' veicolo disegnato' : ' veicoli disegnati') : '');
+}
+if (n === 5) { const x = this.misure(); return !x.prese ? 'da fare' : (x.prese === x.tot ? '✓ ' : '⚠ ') + x.prese + ' di ' + x.tot + ' prese'; }
 if (n === 4) { const F = RS.fascicolo, k = F && F.model && F.model.photos ? F.model.photos.length : 0; return k ? '✓ ' + k + ' foto' : 'da fare'; }
 return '';
 },
 pannello() {
 const cur = this.passo();
-const html = '<div class="cv-passi">' + PASSI.map((x, i) => `<i class="${i + 1 < cur ? 'ok' : i + 1 === cur ? 'cur' : ''}"></i>`).join('') + '</div>';
-RS.ui.scelta({ titolo: 'Procedura guidata', html, opzioni: PASSI.map((x, i) => {
+RS.ui.scelta({ titolo: 'Procedura guidata', html: this.barra(cur), opzioni: PASSI.map((x, i) => {
 const st = this.stato(i + 1);
 return { k: String(i + 1), t: (i + 1) + ' · ' + x.t, d: x.d + (st ? ' — ' + st : ''), primario: i + 1 === cur };
 }).concat(this.attiva() ? [{ k: 'stop', t: 'Chiudi la procedura', d: 'Il lavoro resta; si prosegue senza i passi' }] : []) }).then(k => {
 if (!k) return;
-if (k === 'stop') return this.stop();
-if (!this.attiva()) S().meta.procedura = { attiva: true, passo: +k };
+if (k === 'stop') { this.chiudiSchermo(); return this.stop(); }
+if (!this.attiva()) S().meta.procedura = { attiva: true, passo: +k, v: 3 };
 this.vai(+k);
 });
 },
 vai(n) {
-const p = S().meta.procedura || (S().meta.procedura = { attiva: true });
+const p = this.dati() || (S().meta.procedura = { attiva: true, v: 3 });
 p.passo = n; salva(true); this.chip();
 if (RS.home && RS.home.h && !RS.home.h.hidden) RS.home.hide(true);
-if (n === 1) return C.apri();
-if (n === 2) { if (C.aperto()) C.chiudi(); RS.ui.startSchizzo(); RS.ui.toast('Passo 2: disegna strade e veicoli. Le lettere A, B… sono quelle dei dati. Poi «Fine»', 5000); return; }
-if (n === 3) return RS.ui.misureGuidate();
+this.chiudiSchermo();
+if (n !== 2 && C.aperto()) C.chiudi();
+if (n === 1) return this.luogo();
+if (n === 2) return C.apri();
+if (n === 3) { RS.ui.startSchizzo(); RS.ui.toast('Disegna strade, veicoli e almeno due punti fissi. Le lettere A, B… sono quelle dei dati. Poi «Fine»', 5000); return; }
 if (n === 4) return RS.fotoGuidate.apri();
-if (n === 5) return this.atti();
+if (n === 5) return this.vaiMisure();
+if (n === 6) return this.atti();
+},
+vaiMisure() {
+const c = S().elements.filter(e => e.letter).length;
+const parti = () => Promise.resolve(RS.ui.misureGuidate()).then(() => {
+const v = el('gmVelo'), x = this.misure();
+if ((!v || v.hidden) && x.tot && x.prese === x.tot) this.finito('misure');
+});
+if (c >= 2) return parti();
+return RS.ui.scelta({ titolo: 'Servono due punti fissi', testo: 'Le misure si prendono da due punti che non si spostano (uno spigolo, un palo, un tombino). Sul disegno ' + (c ? 'ce n\'è uno solo.' : 'non ce ne sono.'), opzioni: [
+{ k: 'disegno', t: '✏ Aggiungili sul disegno', d: 'Nello schizzo, con la penna «Punto fisso»', primario: true }].concat(c ? [{ k: 'avanti', t: 'Misura lo stesso' }] : []) }).then(k => {
+if (k === 'disegno') this.vai(3); else if (k === 'avanti') return parti();
+});
+},
+schermoAperto() { const d = el('procSch'); return !!(d && !d.hidden); },
+chiudiSchermo() { const d = el('procSch'); if (!d || d.hidden) return; d.hidden = true; el('procBody').innerHTML = ''; if (S().fissaAltro) S().fissaAltro(); salva(true); this.chip(); },
+schermo(titolo, html) {
+let d = el('procSch');
+if (!d) {
+d = document.createElement('div'); d.id = 'procSch'; d.className = 'cv'; d.hidden = true;
+d.innerHTML = '<div class="cv-bar"><button class="cv-b" data-pr="chiudi">‹ Chiudi</button><b id="procTit"></b></div><div class="cv-body" id="procBody"></div>';
+document.body.appendChild(d);
+d.addEventListener('click', ev => { const b = ev.target.closest('[data-pr]'); if (b) this.tasto(b.dataset.pr); });
+d.addEventListener('input', ev => this.scriviLuogo(ev.target));
+d.addEventListener('change', ev => { this.scriviLuogo(ev.target); this.luce(); S().emit('change'); });
+}
+el('procTit').textContent = titolo; el('procBody').innerHTML = html; el('procBody').scrollTop = 0; d.hidden = false;
+},
+tasto(k) {
+const m = S().meta;
+if (k === 'chiudi') return this.chiudiSchermo();
+if (k.indexOf('vai:') === 0) return this.vai(+k.slice(4));
+if (k === 'oggi' || k === 'adesso') {
+const d = new Date(), g = p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+if (k === 'adesso') { m.inizioRilievi = g + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); el('prInizio').value = m.inizioRilievi; }
+else {
+const ora = /(\d{1,2}[:.]\d{2})\s*$/.exec(m.data || ''), c = el('prData');
+m.data = g + ' ' + (ora ? ora[1] : ''); c.value = m.data; c.focus();
+}
+this.luce(); S().emit('change'); return;
+}
+if (k === 'gps') return RS.ui.rilevaPosizione();
+},
+luogo() {
+if (S().applyMetaDefaults) S().applyMetaDefaults();
+const db = el('dataBody'); if (db && el('dataModal') && el('dataModal').hidden) db.innerHTML = '';
+const m = S().meta, note = String(m.note || ''), sc = (SOCCORSI.find(x => x[0] && note.indexOf(x[1]) >= 0) || [''])[0];
+const f = (k, t, ph, id, tasto) => `<label class="cv-f"><span>${t}</span><input data-lu="${k}"${id ? ` id="${id}"` : ''} value="${esc(m[k] || '')}" placeholder="${esc(ph || '')}"></label>${tasto || ''}`;
+this.schermo('Luogo', this.barra(1) +
+`<div class="cv-bott"><button class="cv-b forte" data-pr="gps">📍 Rileva la posizione con il GPS</button></div>
+        ${f('coordinate', 'Coordinate', 'N 45,40612° E 11,87652°', 'metaCoord')}
+        <div class="cv-nota" id="gpsMsg">Se in questo punto hai già fatto un rilievo, l'app propone il luogo salvato con la strada già disegnata.</div>
+        ${f('localita', 'Via o luogo del sinistro', 'Via Roma incrocio Via Po')}
+        ${f('comune', 'Comune', 'Padova')}
+        ${f('data', 'Data e ora del sinistro', 'gg/mm/aaaa hh:mm', 'prData', '<div class="cv-bott"><button class="cv-b" data-pr="oggi">🗓 Oggi (poi scrivi l\'ora)</button></div>')}
+        ${f('inizioRilievi', 'Inizio dei rilievi', 'gg/mm/aaaa hh:mm', 'prInizio', '<div class="cv-bott"><button class="cv-b" data-pr="adesso">🕑 Adesso</button></div>')}
+        <label class="cv-f"><span>Condizioni meteo</span><select data-lu="condizioni">${(RS.ui.METEO || ['']).map(o => `<option${o === (m.condizioni || '') ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
+        ${f('luce', 'Condizioni di luce', 'si calcola da data, ora e posizione', 'metaLuce')}
+        <label class="cv-f"><span>Soccorsi sanitari (va nelle note del verbale)</span><select data-lu="_soccorsi">${SOCCORSI.map(o => `<option value="${o[0]}"${o[0] === sc ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>
+        ${f('operatore', 'Operatore', 'grado, cognome e nome')}` +
+(this.attiva() ? '<button class="cv-b forte cv-avanti" data-pr="vai:2">▶ Avanti: dati dei coinvolti</button>' : '<button class="cv-b forte cv-avanti" data-pr="chiudi">✓ Fatto</button>'));
+},
+scriviLuogo(t) {
+const k = t && t.dataset && t.dataset.lu; if (!k) return;
+const m = S().meta;
+if (k !== '_soccorsi') { m[k] = t.value; return; }
+let n = String(m.note || ''); SOCCORSI.forEach(x => { if (x[0]) n = n.replace(x[1], ''); });
+n = n.replace(/\n{2,}/g, '\n').trim(); const r = (SOCCORSI.find(x => x[0] === t.value) || ['', ''])[0] ? SOCCORSI.find(x => x[0] === t.value)[1] : '';
+m.note = [n, r].filter(Boolean).join('\n');
+},
+luce() {
+const c = el('metaLuce'), m = S().meta; if (!c || !RS.ui.calcolaLuce || (m.luce && m.luce !== this._luce)) return;
+const r = RS.ui.calcolaLuce(m); if (r) { this._luce = m.luce = r.testo; c.value = r.testo; }
 },
 atti() {
-const manca = RS.ui.vociMancanti ? RS.ui.vociMancanti() : [], r = riassunto();
-const righe = [];
-if (r.manca) righe.push('Dati dei coinvolti: ' + r.manca + (r.manca === 1 ? ' dato mancante' : ' dati mancanti'));
-manca.forEach(v => righe.push(v.t || v.k));
-const html = righe.length ? '<div class="cv-manca">Prima di lasciare il luogo controlla:<ul>' + righe.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '<div class="cv-manca ok">✓ Non manca niente</div>';
-RS.ui.scelta({ titolo: this.attiva() ? 'Passo 5 · Atti' : 'Atti', html, opzioni: [
+const r = riassunto(), voci = RS.ui.vociMancanti ? RS.ui.vociMancanti() : [];
+const riga = (k, t, d, mano) => `<button class="cv-row" data-k="${esc(k)}"><span class="cv-let">${mano ? '☐' : '✗'}</span><span class="cv-txt"><span class="cv-t">${esc(t)}</span>${d ? `<span class="cv-d">${esc(d)}</span>` : ''}</span><span class="cv-d">›</span></button>`;
+const campo = voci.filter(v => !UFFICIO.has(v.k)), uff = voci.filter(v => UFFICIO.has(v.k)), rv = v => riga('v:' + v.k, v.t, v.s === 'mano' ? 'da controllare a vista' : v.h, v.s === 'mano');
+const nc = campo.length + (r.manca ? 1 : 0);
+const html = (nc ? '<div class="cv-manca">Prima di lasciare il luogo: ' + nc + (nc === 1 ? ' voce' : ' voci') + ' da sistemare. Toccane una per andarci.</div>' +
+(r.manca ? riga('v:coinvolti', 'Dati dei coinvolti: ' + r.manca + (r.manca === 1 ? ' dato mancante' : ' dati mancanti'), 'Coinvolti') : '') + campo.map(rv).join('')
+: '<div class="cv-manca ok">✓ Sul posto non manca niente</div>') +
+(uff.length ? '<details class="cv-letto"><summary>Si può completare anche in ufficio (' + uff.length + ')</summary>' + uff.map(rv).join('') + '</details>' : '') + '<div class="cv-sez">Atti</div>';
+const finestra = RS.ui.scelta({ titolo: this.attiva() ? 'Passo ' + N + ' · Controllo e atti' : 'Atti', html, opzioni: [
 { k: 'verbale', t: '📄 Verbale di rilievi', d: 'Con misure, veicoli e conducenti', primario: true },
 { k: 'scambio', t: '🔁 Scambio dati tra le parti', d: 'Una copia per ogni conducente e pedone, da stampare o da inviare per e-mail' },
 { k: 'fascicolo', t: '📷 Fascicolo fotografico', d: 'Foto del luogo e dei veicoli, con le didascalie' },
 { k: 'stampa', t: '🖨 Planimetria in scala', d: 'Stampa o PDF' },
 { k: 'completo', t: '📚 Fascicolo completo', d: 'Verbale, planimetria e foto in un unico PDF' },
 { k: 'controllo', t: '✔ Controllo e chiusura', d: 'Le voci del controllo una per una' }
-] }).then(k => {
+] });
+const box = document.querySelector('#sceltaModal .scelta-box'); if (box) box.scrollTop = 0;
+finestra.then(k => {
+if (!k) return;
+if (k.indexOf('v:') === 0) return this.vaiVoce(k.slice(2), voci.find(v => v.k === k.slice(2)));
 if (k === 'verbale') RS.ui.action('atto');
 else if (k === 'scambio') C.scambioDati();
 else if (k === 'fascicolo') RS.fascicolo.open('editor');
@@ -1658,14 +1887,36 @@ else if (k === 'completo') RS.ui.action('completo');
 else if (k === 'controllo') RS.ui.action('verifica');
 });
 },
+vaiVoce(k, v) {
+const scheda = (tab, dopo) => { RS.ui._dataTab = tab; RS.ui.openData(); if (dopo) setTimeout(dopo, 60); };
+const schizzo = t => { RS.ui.startSchizzo(); RS.ui.toast(t, 5000); };
+const dove = {
+coinvolti: () => C.apri(), luogo: () => this.luogo(), meteo: () => this.luogo(), gps: () => this.luogo(), operatore: () => this.luogo(), soccorsi: () => this.luogo(),
+metodo: () => scheda('intest', () => { const n = document.querySelector('#dataBody [data-meta="note"]'); if (n) n.focus(); }),
+capisaldi: () => schizzo('Scegli la penna «Punto fisso» e tocca dove si trova'), strada: () => schizzo('Traccia la strada col dito'), lettere: () => schizzo('Tocca il veicolo senza lettera'),
+segnaletica: () => schizzo('Segnaletica: si aggiunge dalla tavolozza (Oggetti)'), detriti: () => schizzo('Detriti e oggetti: dalla tavolozza (Oggetti), voce Sinistro'), tracce: () => schizzo('Scegli la penna «Frenata» e traccia'),
+urto: () => { const d = RS.catalog && [].concat(...Object.keys(RS.catalog).map(x => Array.isArray(RS.catalog[x]) ? RS.catalog[x] : [])).find(x => x && x.id === 'urto'); if (!d) return schizzo('Punto d\'urto: dalla tavolozza (Oggetti), voce Sinistro'); RS.tools.setTool({ mode: 'place', kind: 'symbol', def: d }); RS.ui.toast('Tocca sul disegno dove si trova il punto d\'urto', 5000); },
+gesso: () => RS.fotoGuidate.apri(), foto: () => RS.fotoGuidate.apri(),
+puntiv: () => this.vaiMisure(), duemisure: () => this.vaiMisure(), registro: () => this.vaiMisure(), larghezze: () => scheda('misure'), legenda: () => scheda('misure'), capidescr: () => scheda('triang'), base: () => scheda('triang'), coerenza: () => scheda('triang')
+}, f = dove[k] || (() => RS.ui.action('verifica'));
+if (!v || v.s !== 'mano' || k === 'soccorsi') return f();
+return RS.ui.scelta({ titolo: v.t, testo: 'Se è già a posto, o se sul luogo non c\'è, spuntala.', opzioni: [
+{ k: 'fatto', t: '✓ Controllato', primario: true }, { k: 'vai', t: 'Vai a sistemarlo' }] }).then(x => {
+if (x === 'vai') return f();
+if (x === 'fatto') { const m = S().meta; (m.verifiche = m.verifiche || {})[k] = true; salva(true); }
+return this.atti();
+});
+},
 finito(cosa) {
 if (!this.attiva()) return;
-const prossimo = { misure: 4, foto: 5 }[cosa]; if (!prossimo) return;
+const prossimo = { foto: 5, misure: 6 }[cosa]; if (!prossimo) return;
 setTimeout(() => {
 if (document.querySelector('#sceltaModal:not([hidden])')) return;
-RS.ui.scelta({ titolo: 'Procedura guidata', testo: 'Prossimo passo (' + prossimo + ' di 5): ' + PASSI[prossimo - 1].t.toLowerCase() + '. Puoi anche tornare a un passo precedente.',
-opzioni: [{ k: 'avanti', t: '▶ Avanti: ' + PASSI[prossimo - 1].t, primario: true }, { k: 'passi', t: 'Tutti i passi' }] }).then(k => {
-if (k === 'avanti') this.vai(prossimo); else if (k === 'passi') this.pannello();
+const x = this.misure(), restano = cosa === 'misure' ? x.tot - x.prese : 0;
+const avanti = { k: 'avanti', t: '▶ Avanti: ' + PASSI[prossimo - 1].t, primario: !restano }, op = restano ? [{ k: 'riprendi', t: '▶ Riprendi le misure', d: 'Ne ' + (restano === 1 ? 'manca 1' : 'mancano ' + restano) + ' su ' + x.tot, primario: true }, avanti] : [avanti];
+RS.ui.scelta({ titolo: 'Procedura guidata', testo: (restano ? 'Misure prese: ' + x.prese + ' di ' + x.tot + '. ' : '') + 'Prossimo passo (' + prossimo + ' di ' + N + '): ' + PASSI[prossimo - 1].t.toLowerCase() + '. Puoi anche tornare a un passo precedente.',
+opzioni: op.concat({ k: 'passi', t: 'Tutti i passi' }) }).then(k => {
+if (k === 'avanti') this.vai(prossimo); else if (k === 'riprendi') this.vai(5); else if (k === 'passi') this.pannello();
 });
 }, 300);
 },
@@ -1673,7 +1924,7 @@ chip() {
 const b = el('stProc'); if (!b) return;
 const on = this.attiva();
 b.hidden = !on;
-if (on) b.textContent = '▸ Procedura · ' + this.passo() + ' di 5';
+if (on) b.textContent = '▸ Procedura · ' + this.passo() + ' di ' + N;
 }
 };
 RS.coinvolti = {

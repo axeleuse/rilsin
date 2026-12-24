@@ -648,6 +648,8 @@ return;
 }
 if (op.kind === 'vertex') {
 const el = RS.scene.get(op.id); if (!el) return;
+if (!op.moved && Math.hypot(w.x - op.sx, w.y - op.sy) * (RS.scene.pxPerMeter() || 20) < (e.pointerType && e.pointerType !== 'mouse' ? 6 : 3)) return;
+op.moved = true;
 const q = mkPt(this.snapPoint(w, op.escludi));
 if (op.chiavi) el.pts = piegaTracciato(op.orig, op.chiavi, op.i, q); else el.pts[op.i] = q;
 RS.scene.render(); return;
@@ -772,10 +774,12 @@ if (op.moved) RS.scene.fissaAltro();
 if (op.moved && op.dett) { RS.scene.emit('change'); if (RS.ui && RS.ui.avvisoDettaglio) RS.ui.avvisoDettaglio(); }
 else if (op.moved) { RS.scene.emit('change'); if (RS.ui && RS.ui.toast) RS.ui.toast('Area di stampa spostata. Per rimetterla al centro: Stampa, «Area di stampa al centro del disegno»', 4500); }
 } else if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'resize' || op.kind === 'vertex' || op.kind === 'rilpt' || op.kind === 'lbl' || op.kind === 'braccio' || op.kind === 'arco') {
+if (op.kind === 'vertex' && !op.moved) return;
 if (op.kind === 'rotate' || op.kind === 'grot' || op.kind === 'arco') this.hideRotBadge();
 RS.scene.gOverlay.querySelectorAll('.guida').forEach(n => n.remove());
 RS.scene.snapshot();
 RS.scene.emit('select');
+if (op.kind === 'vertex' && this.active.mode === 'freehand' && RS.sketch && RS.sketch.auto) RS.sketch.auto.esito('Forma modificata: trascina ancora una maniglia o traccia', true);
 } else if (op.kind === 'marquee') {
 if (op.node) op.node.remove();
 const r = rectFromPts(op.sx, op.sy, op.lx, op.ly);
@@ -1033,6 +1037,7 @@ while (pts.length > 2 && Math.hypot(pts[pts.length-1].x - pts[pts.length-2].x, p
 const lungo = pts.reduce((s, p, i) => i ? s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0, 0);
 if (lungo < 0.1 || (pl.tool === 'angle' && pts.length < 3)) { RS.ui.toast(pl.tool === 'angle' ? 'Per l\'angolo servono tre punti: vertice e i due lati' : 'Tracciato troppo corto: clicca almeno due punti distinti', 2600); return; }
 const el = polyElement(pl, pts);
+if (pts.length > 10) el.aMano = true;
 const added = RS.scene.add(el);
 RS.scene.select(added.id);
 this.toSelect();
@@ -1073,7 +1078,7 @@ lockAspect: e.shiftKey || el.type === 'symbol' || el.type === 'image', pad: this
 this._op = { kind: 'arco', id, cx: el.x, cy: el.y, rot: el.rot || 0, f0: RS.elements.arcoDi(el), pad: this.hs() * 0.6 };
 } else if (type === 'vtx') {
 const chiavi = puntiChiave(el);
-this._op = { kind: 'vertex', id, i: +handle.dataset.i };
+this._op = { kind: 'vertex', id, i: +handle.dataset.i, sx: w.x, sy: w.y, moved: false };
 if (chiavi) Object.assign(this._op, { chiavi, orig: el.pts.map(copyPt), escludi: new Set([el.id]) });
 } else if (type === 'lbl') {
 this._op = { kind: 'lbl', id };
@@ -1101,11 +1106,12 @@ const b = RS.elements.bounds(el);
 if (b) rect(ov, b.x, b.y, b.w, b.h, 'ov-box');
 const op = this._op, inCorso = op && op.kind === 'vertex' && op.id === id;
 const chiavi = inCorso ? op.chiavi : puntiChiave(el);
+const presa = !chiavi ? 0 : p => Math.max(h, Math.min(h * 2.2, ...chiavi.map(k => Math.hypot(el.pts[k].x - p.x, el.pts[k].y - p.y) / 2).filter(d => d > 1e-6)));
 if (!el.locked && !trascina && !multi) RS.elements.resolvePts(el).forEach((p, i) => {
 if (chiavi && !chiavi.includes(i)) return;
 if (chiavi) {
 const c = N('circle');
-attr(c, { cx: p.x, cy: p.y, r: h * 2.2, class: 'ov-h', style: 'cursor:move', 'data-handle':'vtx','data-id':id,'data-i':i });
+attr(c, { cx: p.x, cy: p.y, r: presa(p), class: 'ov-h', style: 'cursor:move', 'data-handle':'vtx','data-id':id,'data-i':i });
 ov.appendChild(c);
 }
 const r = N('rect');
@@ -1334,7 +1340,7 @@ return p;
 }
 function puntiChiave(el) {
 const P = el.pts;
-if (!P || P.length <= 10 || (el.type !== 'roadway' && el.type !== 'zebrapath')) return null;
+if (!P || P.length <= 10 || el.aMano || !/^(roadway|zebrapath|skid|sketch)$/.test(el.type)) return null;
 const n = P.length, s = lungoPunti(P), L = s[n - 1];
 if (!(L > 0)) return null;
 const scegli = tol => {
@@ -1349,7 +1355,7 @@ if (c >= 0) { dividi(i, c); dividi(c, j); } else k.push(j);
 })(0, n - 1);
 return k;
 };
-let tol = Math.max(0.3, L * 0.05), k = scegli(tol);
+let tol = Math.max(/^(skid|sketch)$/.test(el.type) ? 0.05 : 0.3, L * 0.05), k = scegli(tol);
 while (k.length > 9) { tol *= 1.4; k = scegli(tol); }
 for (let i = 0; i < k.length - 1; i++) {
 const a = k[i], b = k[i + 1];

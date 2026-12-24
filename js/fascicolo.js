@@ -743,7 +743,7 @@ const fatti = this.fatti();
 if (this.i < 0) {
 v.innerHTML = `<div class="gm-box fg-box">${testa('Foto guidate', tot + ' passi')}
           <div class="fg-tit">Dal generale al particolare</div>
-          <p class="fg-come">Prima si segna e si misura, poi si fotografa: così punti e tracce si vedono nelle foto. Se pioggia, traffico o soccorsi possono cancellare le tracce, fotografa subito.</p>
+          <p class="fg-come">Prima segna a terra punti e tracce, con gesso o bomboletta: così si vedono nelle foto. Poi fotografa, e solo dopo misura. Se pioggia, traffico o soccorsi possono cancellare le tracce, fotografa subito.</p>
           <p class="fg-come">Ogni passo dice che cosa inquadrare e da dove, e prepara la didascalia. Quello che non serve si salta.${window.RilsinAndroid ? ' Le foto restano in RILSIN e nel telefono, nella cartella RILSIN.' : ''}</p>
           <button class="fg-b forte" data-fg="via">Inizia</button></div>`;
 return;

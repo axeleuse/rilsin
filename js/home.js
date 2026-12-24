@@ -37,7 +37,7 @@ c.push({ act: 'riprendi', icon: IC.riprendi, mini, t: 'Riprendi il disegno lasci
 d: descriviBozza(auto.autoAt, auto.autoNome || auto.nome || '', nOgg, nFoto), hot: true, salvata: !!auto.autoSalvata });
 }
 c.push({ act: 'procedura', icon: IC.procedura, t: 'Procedura guidata',
-d: 'Dati dei coinvolti, disegno, misure, foto e atti, un passo alla volta' });
+d: 'Luogo, coinvolti, disegno, foto, misure e atti' });
 c.push({ act: 'nuovo', icon: IC.nuovo, t: 'Genera disegno',
 d: 'Crea la planimetria in scala della scena del sinistro' });
 c.push({ act: 'apri', icon: IC.apri, t: 'Apri disegno',
